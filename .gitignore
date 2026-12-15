@@ -1,0 +1,7 @@
+# private shipshape config must never land in a repo
+identity
+private-terms
+.env
+*.swp
+*~
+.DS_Store

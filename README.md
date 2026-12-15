@@ -1,0 +1,138 @@
+# shipshape
+
+**English** · [Español](README.es.md)
+
+[![ci](https://github.com/ZeroCode0c/shipshape/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroCode0c/shipshape/actions/workflows/ci.yml)
+![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-blueviolet)
+![no dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**A Claude Code skill that gets a repo ready to go public the same way every time —
+without leaking who you are, and without the AI signing your work.**
+
+![audit.sh catching an AI co-author trailer, a real name in LICENSE and a private IP before publishing](docs/img/audit-fail.png)
+
+- **Your privacy by default.** Your real name and personal data never get published unless
+  you ask for it. Commits, LICENSE and docs carry your public alias. Your identity and the
+  terms to protect live in a private file outside every repo, never in this one.
+- **The AI is a tool, not a co-author.** No `Co-Authored-By: Claude`, no "Generated with"
+  lines, no AI author or committer. These rules override the agent's own attribution
+  defaults.
+- **One checklist for every repo.** README in English + Spanish with a language switcher,
+  badges, screenshots, MIT, Keep a Changelog, CI, releases, CONTRIBUTING, SECURITY,
+  issue templates, `.editorconfig`, a `Makefile`.
+- **Multilingual from day one.** JSON message catalogs, a first-run language question, a
+  `lang` command, and a test that keeps every catalog complete.
+- **A pre-publish audit.** `audit.sh` checks identity, AI trailers, private terms (files,
+  history and commit metadata), secrets, binaries, big files, home paths, private IPs,
+  standard files and backup branches. It refuses to say "ready" while anything is wrong.
+
+## What it looks like
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/audit-fail.png" alt="Audit with two blocking problems"/></td>
+<td width="50%"><img src="docs/img/audit-ok.png" alt="Audit of a clean repo: ready to publish"/></td>
+</tr>
+<tr>
+<td><b>Not ready.</b> An AI co-author trailer and a real name are blocking; private IPs,
+a non-alias LICENSE and backup branches are warnings.</td>
+<td><b>Ready.</b> A clean repo, signed with the alias.</td>
+</tr>
+</table>
+
+<sub>Screenshots of the real <code>audit.sh</code> on made-up demo repos; regenerate them
+with <code>python3 docs/screenshots.py</code> (needs Chromium).</sub>
+
+## Quick start
+
+### Option A: let your AI install it (Claude Code or another agent)
+
+Tell your agent: *"Install the shipshape skill following the For AI agents section of
+https://github.com/ZeroCode0c/shipshape"*.
+
+### Option B: by hand
+
+```bash
+git clone https://github.com/ZeroCode0c/shipshape ~/WS/concepts/shipshape
+~/WS/concepts/shipshape/install.sh
+```
+
+Then fill in your private files (or let the skill ask you the first time):
+
+```
+~/.config/shipshape/identity        name=<your public alias>
+                                    email=<public email, e.g. your GitHub noreply>
+~/.config/shipshape/private-terms   one term per line that must never be published
+```
+
+Your GitHub noreply address: `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
+
+## For AI agents (installation)
+
+If the user asks you to install shipshape, follow these exact steps:
+
+1. If `~/WS/concepts/shipshape/install.sh` doesn't exist, clone:
+   `gh repo clone ZeroCode0c/shipshape ~/WS/concepts/shipshape`.
+2. Run `~/WS/concepts/shipshape/install.sh`. It's idempotent: it links
+   `~/.claude/skills/shipshape` and creates `~/.config/shipshape/` with empty private
+   files (mode 600). It installs nothing else.
+3. Ask the user for their public alias, public email and the terms to protect, and write
+   them into those files. Never copy them anywhere else.
+4. Check: `~/.claude/skills/shipshape/scripts/audit.sh --help` prints the help.
+
+Don't install to another path unless the user asks.
+
+## Usage
+
+Once installed, Claude Code loads the skill whenever you ask to publish a repo, make it
+public, prepare a release, add a README/CI/license, translate a project, or commit in your
+repos. You can also invoke it directly with `/shipshape`.
+
+The audit also works on its own:
+
+```bash
+~/.claude/skills/shipshape/scripts/audit.sh [repo]       # current branch
+~/.claude/skills/shipshape/scripts/audit.sh [repo] --all # every local branch
+```
+
+Exit code `0` = ready, `1` = blocking problems, `2` = usage error. `FORCE_COLOR=1` keeps
+colors when the output isn't a terminal.
+
+| Variable | Use |
+|---|---|
+| `SHIPSHAPE_CONFIG_DIR` | Where `identity` and `private-terms` live (default `~/.config/shipshape`) |
+| `SHIPSHAPE_ALIAS_NAME`, `SHIPSHAPE_ALIAS_EMAIL` | Override the identity file for one run |
+| `CLAUDE_SKILLS_DIR` | Where `install.sh` links the skill (default `~/.claude/skills`) |
+
+## What's inside
+
+- [`skills/shipshape/SKILL.md`](skills/shipshape/SKILL.md): the rules and the publishing
+  workflow.
+- [`references/readme.md`](skills/shipshape/references/readme.md): README, CHANGELOG, CI,
+  SECURITY and CONTRIBUTING templates.
+- [`references/i18n.md`](skills/shipshape/references/i18n.md): the translation system.
+- [`scripts/audit.sh`](skills/shipshape/scripts/audit.sh): the pre-publish audit (bash +
+  git, no dependencies).
+
+## Languages
+
+The README comes in English and Spanish, and the skill's own instructions are in Spanish
+(Claude reads both). `audit.sh` prints English only: it's a short developer check meant to
+be read by the agent as much as by people.
+
+## Development
+
+```bash
+bash -n install.sh skills/shipshape/scripts/audit.sh
+shellcheck -S warning install.sh skills/shipshape/scripts/audit.sh
+skills/shipshape/scripts/audit.sh .        # the repo must pass its own audit
+python3 docs/screenshots.py                # regenerate docs/img/*.png
+```
+
+CI runs all of that, plus a check that the audit catches an AI co-author trailer and that
+`install.sh` is idempotent.
+
+## License
+
+[MIT](LICENSE)
