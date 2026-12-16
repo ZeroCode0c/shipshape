@@ -26,6 +26,9 @@ without leaking who you are, and without the AI signing your work.**
 - **A pre-publish audit.** `audit.sh` checks identity, AI trailers, private terms (files,
   history and commit metadata), secrets, binaries, big files, home paths, private IPs,
   standard files and backup branches. It refuses to say "ready" while anything is wrong.
+- **Tests that hunt for bugs.** The companion `testing` skill writes properties, stateful
+  model tests and fuzz targets instead of only the examples you already thought of, keeps
+  every counterexample as a regression test and keeps CI deterministic (Go and Python).
 
 ## What it looks like
 
@@ -74,9 +77,10 @@ If the user asks you to install shipshape, follow these exact steps:
 
 1. If `~/WS/concepts/shipshape/install.sh` doesn't exist, clone:
    `gh repo clone ZeroCode0c/shipshape ~/WS/concepts/shipshape`.
-2. Run `~/WS/concepts/shipshape/install.sh`. It's idempotent: it links
-   `~/.claude/skills/shipshape` and creates `~/.config/shipshape/` with empty private
-   files (mode 600). It installs nothing else.
+2. Run `~/WS/concepts/shipshape/install.sh`. It's idempotent: it links every skill in
+   `skills/` into `~/.claude/skills/` (or only the ones named, e.g. `install.sh testing`)
+   and creates `~/.config/shipshape/` with empty private files (mode 600). It installs
+   nothing else.
 3. Ask the user for their public alias, public email and the terms to protect, and write
    them into those files. Never copy them anywhere else.
 4. Check: `~/.claude/skills/shipshape/scripts/audit.sh --help` prints the help.
@@ -87,7 +91,9 @@ Don't install to another path unless the user asks.
 
 Once installed, Claude Code loads the skill whenever you ask to publish a repo, make it
 public, prepare a release, add a README/CI/license, translate a project, or commit in your
-repos. You can also invoke it directly with `/shipshape`.
+repos. You can also invoke it directly with `/shipshape`. The `testing` skill loads when
+you write or review tests, fix a bug, or work on stateful code, parsers or validators
+(`/testing`).
 
 The audit also works on its own:
 
@@ -103,9 +109,16 @@ colors when the output isn't a terminal.
 |---|---|
 | `SHIPSHAPE_CONFIG_DIR` | Where `identity` and `private-terms` live (default `~/.config/shipshape`) |
 | `SHIPSHAPE_ALIAS_NAME`, `SHIPSHAPE_ALIAS_EMAIL` | Override the identity file for one run |
-| `CLAUDE_SKILLS_DIR` | Where `install.sh` links the skill (default `~/.claude/skills`) |
+| `CLAUDE_SKILLS_DIR` | Where `install.sh` links the skills (default `~/.claude/skills`) |
 
 ## What's inside
+
+| Skill | Loads when | Contents |
+|---|---|---|
+| [`shipshape`](skills/shipshape/SKILL.md) | publishing, releases, README/CI/license, translating, committing | publishing rules and workflow, `audit.sh` |
+| [`testing`](skills/testing/SKILL.md) | writing or reviewing tests, fixing bugs, stateful code, parsers | test oracles, properties, stateful tests, fuzzing, mutation; [Go](skills/testing/references/go.md) and [Python](skills/testing/references/python.md) references |
+
+Inside `shipshape`:
 
 - [`skills/shipshape/SKILL.md`](skills/shipshape/SKILL.md): the rules and the publishing
   workflow.
@@ -124,14 +137,16 @@ be read by the agent as much as by people.
 ## Development
 
 ```bash
-bash -n install.sh skills/shipshape/scripts/audit.sh
-shellcheck -S warning install.sh skills/shipshape/scripts/audit.sh
+bash -n install.sh skills/*/scripts/*.sh
+shellcheck -S warning install.sh skills/*/scripts/*.sh
 skills/shipshape/scripts/audit.sh .        # the repo must pass its own audit
 python3 docs/screenshots.py                # regenerate docs/img/*.png
 ```
 
-CI runs all of that, plus a check that the audit catches an AI co-author trailer and that
-`install.sh` is idempotent.
+CI runs all of that, plus checks that every skill's `name` matches its folder, that the
+`references/` links in each `SKILL.md` resolve, that the audit catches an AI co-author
+trailer and that `install.sh` is idempotent. How new rules get in:
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

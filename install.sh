@@ -1,15 +1,30 @@
 #!/usr/bin/env bash
-# Links the shipshape skill into Claude Code (~/.claude/skills/shipshape) and
-# creates the private config directory. Idempotent; installs nothing else.
+# Links the skills of this repo into Claude Code (~/.claude/skills/<name>) and
+# creates shipshape's private config directory. Idempotent; installs nothing else.
+#   ./install.sh                 every skill under skills/
+#   ./install.sh testing         only the named skills
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skills="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/shipshape"
 
+if [ $# -gt 0 ]; then
+	names=("$@")
+else
+	names=()
+	for d in "$here"/skills/*/; do names+=("$(basename "$d")"); done
+fi
+
 mkdir -p "$skills"
-ln -sfn "$here/skills/shipshape" "$skills/shipshape"
-echo "✓ skill:  $skills/shipshape -> $here/skills/shipshape"
+for name in "${names[@]}"; do
+	if [ ! -f "$here/skills/$name/SKILL.md" ]; then
+		echo "✗ no such skill: $name (see $here/skills/)" >&2
+		exit 2
+	fi
+	ln -sfn "$here/skills/$name" "$skills/$name"
+	echo "✓ skill:  $skills/$name -> $here/skills/$name"
+done
 
 mkdir -p "$config"
 chmod 700 "$config"
@@ -26,4 +41,4 @@ for f in identity private-terms; do
 	fi
 done
 
-"$here/skills/shipshape/scripts/audit.sh" --help >/dev/null && echo "✓ audit:  $skills/shipshape/scripts/audit.sh"
+"$here/skills/shipshape/scripts/audit.sh" --help >/dev/null && echo "✓ audit:  $here/skills/shipshape/scripts/audit.sh"

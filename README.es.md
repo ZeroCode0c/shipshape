@@ -28,6 +28,10 @@ manera — sin revelar quién eres y sin que la IA firme tu trabajo.**
   términos privados (archivos, historial y metadatos de commits), secretos, binarios,
   archivos grandes, rutas de tu home, IPs privadas, archivos estándar y ramas de respaldo.
   No dice "listo" mientras algo esté mal.
+- **Tests que buscan errores.** La skill complementaria `testing` escribe propiedades,
+  pruebas de estado con modelo y objetivos de fuzzing en lugar de solo los ejemplos que ya
+  se te ocurrieron, guarda cada contraejemplo como test de regresión y mantiene el CI
+  determinista (Go y Python).
 
 ## Cómo se ve
 
@@ -75,15 +79,17 @@ Tu dirección noreply de GitHub: `gh api user --jq '"\(.id)+\(.login)@users.nore
 Las instrucciones exactas para agentes están en la sección
 [For AI agents](README.md#for-ai-agents-installation) del README en inglés: clonar en
 `~/WS/concepts/shipshape`, ejecutar `install.sh` (idempotente: enlaza
-`~/.claude/skills/shipshape` y crea `~/.config/shipshape/` con archivos privados vacíos,
-modo 600), pedir al usuario su alias, su email público y los términos a proteger, y
+en `~/.claude/skills/` todas las skills de `skills/`, o solo las indicadas, p. ej.
+`install.sh testing`, y crea `~/.config/shipshape/` con archivos privados vacíos, modo 600), pedir al usuario su alias, su email público y los términos a proteger, y
 comprobar `audit.sh --help`.
 
 ## Uso
 
 Una vez instalada, Claude Code carga la skill cuando pides publicar un repo, hacerlo
 público, preparar una release, añadir README/CI/licencia, traducir un proyecto o hacer
-commits en tus repos. También puedes invocarla directamente con `/shipshape`.
+commits en tus repos. También puedes invocarla directamente con `/shipshape`. La skill
+`testing` se carga cuando escribes o revisas tests, arreglas un bug o trabajas en código
+con estado, parsers o validadores (`/testing`).
 
 La auditoría funciona también sola:
 
@@ -99,9 +105,16 @@ Código de salida `0` = listo, `1` = problemas bloqueantes, `2` = error de uso.
 |---|---|
 | `SHIPSHAPE_CONFIG_DIR` | Dónde están `identity` y `private-terms` (por defecto `~/.config/shipshape`) |
 | `SHIPSHAPE_ALIAS_NAME`, `SHIPSHAPE_ALIAS_EMAIL` | Sustituyen el archivo de identidad en una ejecución |
-| `CLAUDE_SKILLS_DIR` | Dónde enlaza `install.sh` la skill (por defecto `~/.claude/skills`) |
+| `CLAUDE_SKILLS_DIR` | Dónde enlaza `install.sh` las skills (por defecto `~/.claude/skills`) |
 
 ## Qué contiene
+
+| Skill | Se carga al | Contenido |
+|---|---|---|
+| [`shipshape`](skills/shipshape/SKILL.md) | publicar, preparar releases, README/CI/licencia, traducir, hacer commits | reglas y flujo de publicación, `audit.sh` |
+| [`testing`](skills/testing/SKILL.md) | escribir o revisar tests, arreglar bugs, código con estado, parsers | oráculos, propiedades, pruebas de estado, fuzzing, mutación; referencias de [Go](skills/testing/references/go.md) y [Python](skills/testing/references/python.md) |
+
+Dentro de `shipshape`:
 
 - [`skills/shipshape/SKILL.md`](skills/shipshape/SKILL.md): las reglas y el flujo de
   publicación.
@@ -120,14 +133,16 @@ desarrollo, pensada para que la lea tanto el agente como las personas.
 ## Desarrollo
 
 ```bash
-bash -n install.sh skills/shipshape/scripts/audit.sh
-shellcheck -S warning install.sh skills/shipshape/scripts/audit.sh
+bash -n install.sh skills/*/scripts/*.sh
+shellcheck -S warning install.sh skills/*/scripts/*.sh
 skills/shipshape/scripts/audit.sh .        # el repo debe pasar su propia auditoría
 python3 docs/screenshots.py                # regenera docs/img/*.png
 ```
 
-El CI ejecuta todo eso, además de comprobar que la auditoría detecta una firma de
-coautoría de la IA y que `install.sh` es idempotente.
+El CI ejecuta todo eso, además de comprobar que el `name` de cada skill coincide con su
+carpeta, que los enlaces a `references/` de cada `SKILL.md` existen, que la auditoría
+detecta una firma de coautoría de la IA y que `install.sh` es idempotente. Cómo entran
+reglas nuevas: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 

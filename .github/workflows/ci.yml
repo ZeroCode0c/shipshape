@@ -16,15 +16,26 @@ jobs:
         with:
           fetch-depth: 0 # the audit reads the whole history
       - name: Shell syntax
-        run: bash -n install.sh skills/shipshape/scripts/audit.sh
+        run: for f in install.sh skills/*/scripts/*.sh; do bash -n "$f"; done
       - name: shellcheck
-        run: shellcheck -S warning install.sh skills/shipshape/scripts/audit.sh
-      - name: Skill frontmatter
+        run: shellcheck -S warning install.sh skills/*/scripts/*.sh
+      - name: Skill frontmatter (name matches the folder, real description)
         run: |
-          f=skills/shipshape/SKILL.md
-          head -1 "$f" | grep -qx -- '---'
-          grep -q '^name: shipshape$' "$f"
-          grep -q '^description: .\{40,\}' "$f"
+          for d in skills/*/; do
+            n=$(basename "$d") f="$d/SKILL.md"
+            head -1 "$f" | grep -qx -- '---'
+            grep -q "^name: $n\$" "$f"
+            grep -q '^description: .\{40,\}' "$f"
+          done
+      - name: Every references/ link in a SKILL.md resolves
+        run: |
+          rc=0
+          for f in skills/*/SKILL.md; do
+            for l in $(grep -o '](references/[^)#]*)' "$f" | sed 's/^](//; s/)$//'); do
+              [ -e "$(dirname "$f")/$l" ] || { echo "$f: broken link $l"; rc=1; }
+            done
+          done
+          exit $rc
       - name: The repo passes its own audit
         run: skills/shipshape/scripts/audit.sh .
       - name: The audit catches a Claude co-author
@@ -36,4 +47,5 @@ jobs:
         run: |
           export CLAUDE_SKILLS_DIR=$RUNNER_TEMP/skills XDG_CONFIG_HOME=$RUNNER_TEMP/config
           ./install.sh && ./install.sh
-          test -L "$CLAUDE_SKILLS_DIR/shipshape"
+          for d in skills/*/; do test -L "$CLAUDE_SKILLS_DIR/$(basename "$d")"; done
+          if ./install.sh no-such-skill; then echo "unknown skill should fail"; exit 1; fi
