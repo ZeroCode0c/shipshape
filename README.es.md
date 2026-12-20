@@ -29,10 +29,14 @@ manera — sin revelar quién eres y sin que la IA firme tu trabajo.**
   término privado y los push que no pasan la auditoría. Reescribir un historial publicado
   nunca lo borra del todo, así que prevenir sale más barato que curar.
 - **Una auditoría antes de publicar.** `audit.sh` revisa identidad, firmas de la IA,
-  términos privados (archivos, historial, metadatos de commits y tags), secretos (y
-  `gitleaks` si está instalado), binarios, archivos grandes, rutas de tu home, IPs
-  privadas, archivos locales de agentes de IA, archivos estándar y ramas de respaldo. No
-  dice "listo" mientras algo esté mal.
+  términos privados (archivos de texto, metadatos de imágenes y PDF, historial, metadatos
+  de commits y tags), secretos (y `gitleaks` si está instalado), binarios, archivos que
+  GitHub rechazaría, fotos con EXIF, rutas de tu home, IPs privadas, archivos locales de
+  agentes de IA, restos de editor o del sistema, enlaces rotos en los README, secciones
+  sin traducir y ramas de respaldo. No dice "listo" mientras algo esté mal.
+- **Una comprobación después del push.** `remote.sh` lee lo que GitHub muestra de verdad:
+  si el remoto es tu HEAD, a qué **cuenta** se atribuye cada commit, descripción, topics,
+  licencia detectada, rama por defecto, ramas de respaldo subidas y el último CI.
 - **Tests que buscan errores.** La skill complementaria `testing` escribe propiedades,
   pruebas de estado con modelo y objetivos de fuzzing en lugar de solo los ejemplos que ya
   se te ocurrieron, guarda cada contraejemplo como test de regresión y mantiene el CI
@@ -110,7 +114,18 @@ Código de salida `0` = listo, `1` = problemas bloqueantes, `2` = error de uso.
 anotados se revisan siempre y, si [gitleaks](https://github.com/gitleaks/gitleaks) está
 instalado, se ejecuta como segundo detector de secretos.
 
-Y también los hooks, que detectan los problemas antes de que lleguen al historial o a
+Después del push, comprueba lo que muestra GitHub (solo lectura, necesita `gh`):
+
+```bash
+~/.claude/skills/shipshape/scripts/remote.sh [repo]      # --remote NOMBRE, por defecto origin
+```
+
+Detecta lo que la auditoría local no puede ver: commits atribuidos a otra cuenta (GitHub
+se guía por el email del commit, no por el nombre), Claude en la lista de contribuidores,
+falta de descripción o de topics, una licencia que GitHub no reconoce, ramas de respaldo
+subidas y un CI en rojo.
+
+Los hooks detectan los problemas antes de que lleguen al historial o a
 GitHub:
 
 ```bash
@@ -139,7 +154,7 @@ avisa si falta).
 
 | Skill | Se carga al | Contenido |
 |---|---|---|
-| [`shipshape`](skills/shipshape/SKILL.md) | publicar, preparar releases, README/CI/licencia, traducir, hacer commits | reglas y flujo de publicación, `audit.sh`, `hooks.sh` |
+| [`shipshape`](skills/shipshape/SKILL.md) | publicar, preparar releases, README/CI/licencia, traducir, hacer commits | reglas y flujo de publicación, `audit.sh`, `hooks.sh`, `remote.sh` |
 | [`testing`](skills/testing/SKILL.md) | escribir o revisar tests, arreglar bugs, código con estado, parsers | oráculos, propiedades, pruebas de estado, fuzzing, mutación; referencias de [Go](skills/testing/references/go.md) y [Python](skills/testing/references/python.md) |
 
 Dentro de `shipshape`:
@@ -153,6 +168,8 @@ Dentro de `shipshape`:
   (bash + git, sin dependencias).
 - [`scripts/hooks.sh`](skills/shipshape/scripts/hooks.sh): los hooks `commit-msg` y
   `pre-push`.
+- [`scripts/remote.sh`](skills/shipshape/scripts/remote.sh): la comprobación, después del
+  push, de lo que muestra GitHub.
 
 ## Idiomas
 
@@ -174,7 +191,8 @@ El CI ejecuta todo eso, además de comprobar que el `name` de cada skill coincid
 carpeta, que los enlaces a `references/` de cada `SKILL.md` existen, que la auditoría
 detecta una firma de coautoría de la IA, un tag firmado por la IA y un archivo local de
 agente versionado, que los hooks quitan la firma y bloquean términos privados y ramas de
-respaldo, y que `install.sh` es idempotente. Cómo entran
+respaldo, que la auditoría señala metadatos de imágenes, EXIF, restos de editor, enlaces
+rotos, secciones sin traducir y archivos de más de 100 MB, y que `install.sh` es idempotente. Cómo entran
 reglas nuevas: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia

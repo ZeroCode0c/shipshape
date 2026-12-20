@@ -109,15 +109,19 @@ else
 	# -w: whole words only, so "readProtocolsOnce" inside a Go binary doesn't
 	# count as a name.
 	in_files=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IliwE -- "$pattern" 2>/dev/null || true)
+	# Binary files too: image EXIF/XMP, PDF and office metadata carry author names.
+	in_bin=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -LI -- '' 2>/dev/null | tr '\n' '\0' |
+		xargs -0 -r grep -aliwE -- "$pattern" 2>/dev/null || true)
 	in_hist=""
 	if [ "$has_commits" = 1 ]; then
 		in_hist=$(git log "${revs[@]}" --format='%h' -p --text -E -i -G"\\b($pattern)\\b" 2>/dev/null | grep -E '^[0-9a-f]{7,}$' | head -5 || true)
 		in_meta=$(git log "${revs[@]}" --format='%h %an %ae %cn %ce %B' | grep -iwE -- "$pattern" | cut -c1-80 | head -5 || true)
 	fi
 	in_tags=$(printf '%s\n' "$tags" | grep -iwE -- "$pattern" | cut -d'|' -f1 | sort -u || true)
-	if [ -n "$in_files$in_hist${in_meta:-}$in_tags" ]; then
+	if [ -n "$in_files$in_bin$in_hist${in_meta:-}$in_tags" ]; then
 		fail "a private term appears in the repo ($TERMS_COUNT terms checked):"
 		[ -n "$in_files" ] && printf '       file: %s\n' $in_files
+		[ -n "$in_bin" ] && printf '       binary file (metadata?): %s\n' $in_bin
 		[ -n "$in_hist" ] && printf '       commit (content): %s\n' $in_hist
 		[ -n "${in_meta:-}" ] && printf '       commit (metadata): %s\n' "$in_meta"
 		[ -n "$in_tags" ] && printf '       tag: %s\n' $in_tags
@@ -157,26 +161,37 @@ if command -v gitleaks >/dev/null 2>&1; then
 fi
 
 # ── 5. Binaries and big files ────────────────────────────────────────────────
-big=""
+big="" huge=""
 while IFS= read -r f; do
 	[ -f "$f" ] || continue
-	s=$(stat -c %s "$f" 2>/dev/null || echo 0)
+	s=$(stat -c %s "$f" 2>/dev/null || wc -c <"$f")
 	[ "$s" -gt 1048576 ] && big+="$f ($((s / 1024)) KB) "
+	[ "$s" -gt 104857600 ] && huge+="$f "
 done < <(git ls-files -co --exclude-standard)
 [ -n "$big" ] && warn "files over 1 MB: $big"
 if [ "$has_commits" = 1 ]; then
-	hist_big=$(git rev-list --objects "${revs[@]}" | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' |
-		awk '$1=="blob" && $2>1048576 {printf "%s (%d KB) ", $3, $2/1024}')
+	hist_blobs=$(git rev-list --objects "${revs[@]}" | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)')
+	hist_big=$(printf '%s\n' "$hist_blobs" | awk '$1=="blob" && $2>1048576 {printf "%s (%d KB) ", $3, $2/1024}')
 	[ -n "$hist_big" ] && warn "blobs over 1 MB in history (a squashed fresh history removes them): $hist_big"
+	huge+=$(printf '%s\n' "$hist_blobs" | awk '$1=="blob" && $2>104857600 {printf "%s (history) ", $3}')
 fi
+[ -n "$huge" ] && fail "files over 100 MB, which GitHub rejects (use a release asset or Git LFS): $huge"
 exe=$(git ls-files -co --exclude-standard | while IFS= read -r f; do
 	[ -f "$f" ] && head -c 4 "$f" 2>/dev/null | grep -q $'^\x7fELF' && printf '%s ' "$f"
 done)
 [ -n "$exe" ] && fail "compiled binaries are tracked (build them in CI/releases instead): $exe"
 
+# Photos keep EXIF (camera, date, sometimes GPS); archives hide whatever is inside.
+exif=$(git ls-files -co --exclude-standard | grep -iE '\.(jpe?g|tiff?|heic|webp)$' | while IFS= read -r f; do
+	[ -f "$f" ] && head -c 65536 "$f" | grep -aq 'Exif' && printf '%s ' "$f"
+done)
+[ -n "$exif" ] && warn "images with EXIF metadata (camera, date, maybe GPS; strip it with exiftool -all= or re-export): $exif"
+archives=$(git ls-files -co --exclude-standard | grep -iE '\.(zip|tar|tgz|tar\.(gz|xz|bz2|zst)|7z|rar|jar|whl)$' || true)
+[ -n "$archives" ] && warn "archives are tracked (check what is inside, the audit can't): $(echo $archives)"
+
 # ── 6. Personal machine leftovers ────────────────────────────────────────────
 user_home="$HOME"
-leak=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IlF -- "$user_home/" 2>/dev/null || true)
+leak=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -alF -- "$user_home/" 2>/dev/null || true)
 [ -n "$leak" ] && warn "absolute paths to your home ($user_home) in: $(echo $leak)"
 ips=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IoE -- '\b(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]{1,3})?\b' 2>/dev/null |
 	grep -vE ':(192\.168\.1\.(1|10|100)|10\.0\.0\.(1|5))$' | sort -u | head -5 || true)
@@ -188,6 +203,10 @@ agent_local=$(git ls-files -co --exclude-standard | grep -E '(^|/)(\.claude/sett
 [ -n "$agent_local" ] && fail "local AI agent files are tracked (personal by design; untrack them and add them to .gitignore): $(echo $agent_local)"
 agent_dirs=$(git ls-files -co --exclude-standard | grep -oE '^(\.claude|\.cursor|\.codex|\.windsurf|\.aider[^/]*|\.continue|\.gemini)(/|$)' | sed 's,/$,,' | sort -u || true)
 [ -n "$agent_dirs" ] && warn "AI agent folders are tracked (fine if they are meant for contributors; check they hold nothing personal): $(echo $agent_dirs)"
+# Editor, OS and build leftovers: personal or generated, never source.
+junk=$(git ls-files -co --exclude-standard | grep -E '(^|/)(\.DS_Store|Thumbs\.db|desktop\.ini|\.idea/.*|\.vscode/(settings|launch)\.json|[^/]*\.(swp|swo|log)|__pycache__/.*|\.pytest_cache/.*|node_modules/.*|coverage/.*|\.coverage)$' |
+	sed -E 's,^((.*/)?(\.idea|__pycache__|\.pytest_cache|node_modules|coverage))/.*,\1/,' | sort -u | head -8 || true)
+[ -n "$junk" ] && warn "editor, OS or build leftovers are tracked (untrack them and add them to .gitignore): $(echo $junk)"
 
 # ── 8. Standard files ────────────────────────────────────────────────────────
 missing=()
@@ -202,6 +221,22 @@ if [ -e README.md ] && ! grep -qE '^\*\*English\*\* · \[Español\]\(README\.es\
 fi
 if [ -e README.es.md ] && ! grep -qE '^\[English\]\(README\.md\) · \*\*Español\*\*' README.es.md; then
 	warn "README.es.md lacks the language switcher line: [English](README.md) · **Español**"
+fi
+# Relative links and images in the READMEs must resolve (a README outlives its host).
+broken=""
+for f in README*.md CONTRIBUTING*.md; do
+	[ -f "$f" ] || continue
+	while IFS= read -r l; do
+		l="${l%%#*}"; l="${l%% *}"
+		case "$l" in '' | http:* | https:* | mailto:* | /*) continue ;; esac
+		[ -e "$l" ] || broken+="$f→$l "
+	done < <(grep -oE '\]\([^)]+\)|(src|href)="[^"]+"' "$f" | sed -E 's/^\]\(//; s/\)$//; s/^(src|href)="//; s/"$//')
+done
+if [ -n "$broken" ]; then warn "broken relative links in docs: $broken"; elif [ -e README.md ]; then ok "README links resolve"; fi
+# Translations mirror the original: same number of sections and tables.
+if [ -e README.md ] && [ -e README.es.md ]; then
+	h_en=$(grep -cE '^#{1,3} ' README.md) h_es=$(grep -cE '^#{1,3} ' README.es.md)
+	[ "$h_en" != "$h_es" ] && warn "README.md has $h_en headings and README.es.md has $h_es: the translation should mirror every section"
 fi
 
 # ── 9. Branches that should stay local ───────────────────────────────────────

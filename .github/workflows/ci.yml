@@ -43,6 +43,8 @@ jobs:
           tmp=$(mktemp -d) && cd "$tmp" && git init -q && git config user.name demo && git config user.email demo@example.com
           echo hi > a && git add a && git commit -qm "demo" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
           if "$GITHUB_WORKSPACE/skills/shipshape/scripts/audit.sh" .; then echo "audit should have failed"; exit 1; fi
+      - name: Every script prints its help
+        run: for s in skills/shipshape/scripts/{audit,hooks,remote}.sh; do "$s" --help >/dev/null; done
       - name: Hooks and audit (tags, agent files) catch bad cases and pass good ones
         run: tests/hooks-and-audit.sh
       - name: install.sh is idempotent

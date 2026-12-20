@@ -27,10 +27,14 @@ without leaking who you are, and without the AI signing your work.**
   co-author trailers from every commit message, refuse commits that carry a private term
   and refuse pushes that fail the audit. Rewriting a published history never fully erases
   it, so this is cheaper than the cure.
-- **A pre-publish audit.** `audit.sh` checks identity, AI trailers, private terms (files,
-  history, commit metadata and tags), secrets (plus `gitleaks` when installed), binaries,
-  big files, home paths, private IPs, local AI agent files, standard files and backup
-  branches. It refuses to say "ready" while anything is wrong.
+- **A pre-publish audit.** `audit.sh` checks identity, AI trailers, private terms (text
+  files, image/PDF metadata, history, commit metadata and tags), secrets (plus `gitleaks`
+  when installed), binaries, files GitHub would reject, photos with EXIF, home paths,
+  private IPs, local AI agent files, editor/OS leftovers, broken README links, untranslated
+  sections and backup branches. It refuses to say "ready" while anything is wrong.
+- **A post-push check.** `remote.sh` reads what GitHub actually shows: whether the remote
+  is your HEAD, which **account** each commit is credited to, description, topics,
+  detected license, default branch, leaked backup branches and the last CI run.
 - **Tests that hunt for bugs.** The companion `testing` skill writes properties, stateful
   model tests and fuzz targets instead of only the examples you already thought of, keeps
   every counterexample as a regression test and keeps CI deterministic (Go and Python).
@@ -115,7 +119,17 @@ colors when the output isn't a terminal. Annotated tags are always checked, and 
 [gitleaks](https://github.com/gitleaks/gitleaks) is installed it runs as a second secret
 scanner.
 
-And so do the hooks, which catch the problems before they reach the history or GitHub:
+After pushing, check what GitHub shows (read-only, needs `gh`):
+
+```bash
+~/.claude/skills/shipshape/scripts/remote.sh [repo]      # --remote NAME, default origin
+```
+
+It catches what the local audit can't: commits credited to another account (GitHub goes
+by the commit email, not the name), Claude listed as a contributor, a missing description
+or topics, a license GitHub doesn't detect, backup branches that got pushed and a red CI.
+
+The hooks catch the problems before they reach the history or GitHub:
 
 ```bash
 ~/.claude/skills/shipshape/scripts/hooks.sh install [repo]   # commit-msg + pre-push
@@ -143,7 +157,7 @@ you when it's missing).
 
 | Skill | Loads when | Contents |
 |---|---|---|
-| [`shipshape`](skills/shipshape/SKILL.md) | publishing, releases, README/CI/license, translating, committing | publishing rules and workflow, `audit.sh`, `hooks.sh` |
+| [`shipshape`](skills/shipshape/SKILL.md) | publishing, releases, README/CI/license, translating, committing | publishing rules and workflow, `audit.sh`, `hooks.sh`, `remote.sh` |
 | [`testing`](skills/testing/SKILL.md) | writing or reviewing tests, fixing bugs, stateful code, parsers | test oracles, properties, stateful tests, fuzzing, mutation; [Go](skills/testing/references/go.md) and [Python](skills/testing/references/python.md) references |
 
 Inside `shipshape`:
@@ -157,6 +171,8 @@ Inside `shipshape`:
   git, no dependencies).
 - [`scripts/hooks.sh`](skills/shipshape/scripts/hooks.sh): the `commit-msg` and
   `pre-push` hooks.
+- [`scripts/remote.sh`](skills/shipshape/scripts/remote.sh): the post-push check of
+  what GitHub shows.
 
 ## Languages
 
@@ -177,7 +193,8 @@ python3 docs/screenshots.py                # regenerate docs/img/*.png
 CI runs all of that, plus checks that every skill's `name` matches its folder, that the
 `references/` links in each `SKILL.md` resolve, that the audit catches an AI co-author
 trailer, an AI-signed tag and a tracked local agent file, that the hooks strip the trailer
-and block private terms and backup branches, and that `install.sh` is idempotent. How new rules get in:
+and block private terms and backup branches, that the audit flags image metadata, EXIF,
+editor leftovers, broken README links, missing translated sections and files over 100 MB, and that `install.sh` is idempotent. How new rules get in:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

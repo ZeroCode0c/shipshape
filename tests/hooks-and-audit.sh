@@ -56,6 +56,35 @@ git commit -qm "chore: settings"
 expect_no "audit catches a tracked .claude/settings.local.json" "$S/audit.sh" .
 expect_no "audit --rev on a bad revision is a usage error" "$S/audit.sh" . --rev no-such-rev
 
+# audit: general checks on a fresh repo (no hooks, so bad commits get in)
+# Capture first: with pipefail, `audit | grep -q` reports audit's status or a SIGPIPE.
+audit_out() { "$S/audit.sh" . 2>&1 || true; }
+expect_warn() { if audit_out | grep -E '^WARN' | grep -F -- "$2" >/dev/null; then pass "$1"; else bad "$1"; fi; }
+cd "$tmp" && git init -q -b main general && cd general || exit 1
+git config user.name demo && git config user.email demo@example.com
+mkdir -p .github/workflows && : >.github/workflows/ci.yml && : >.gitignore && : >CHANGELOG.md && echo "Copyright (c) 2026 demo" >LICENSE
+printf '# demo\n\n**English** · [Español](README.es.md)\n\n## Usage\n\n## License\n\nSee [the guide](docs/guide.md) and ![shot](docs/img/a.png).\n' >README.md
+printf '# demo\n\n[English](README.md) · **Español**\n\n## Uso\n' >README.es.md
+git add -A && git commit -qm "docs: readme"
+expect_warn "audit warns on a broken README link" "README.md→docs/guide.md"
+expect_warn "audit warns when the translation lacks sections" "README.es.md has 2"
+mkdir -p docs/img && : >docs/guide.md && printf '\211PNG\r\n\032\n\0\0tEXtAuthor\0Jane Realname\0' >docs/img/a.png
+if audit_out | grep -F 'binary file (metadata?): docs/img/a.png' >/dev/null; then pass "audit finds a private term in image metadata"; else bad "audit finds a private term in image metadata"; fi
+expect_no "audit fails on image metadata with a private term" "$S/audit.sh" .
+rm docs/img/a.png && printf '\211PNG\r\n\032\n' >docs/img/a.png
+printf '\377\330\377\341\0\20Exif\0\0MM' >photo.jpg
+expect_warn "audit warns on EXIF in a photo" "photo.jpg"
+touch .DS_Store && mkdir -p .idea && touch .idea/workspace.xml
+expect_warn "audit warns on editor and OS leftovers" ".DS_Store .idea/"
+truncate -s 101M big.bin
+expect_no "audit fails on a file over GitHub's 100 MB limit" "$S/audit.sh" .
+rm big.bin photo.jpg .DS_Store && rm -r .idea
+printf '\n## Licencia\n' >>README.es.md
+expect_ok "audit passes once fixed" "$S/audit.sh" .
+left=$(audit_out | grep '^WARN')
+[ -z "$left" ] && pass "no warnings left" || bad "warnings left: $left"
+cd "$tmp/repo" || exit 1
+
 expect_ok "hooks uninstall" "$S/hooks.sh" uninstall .
 echo '#!/bin/sh' >.git/hooks/pre-push
 expect_no "hooks install refuses to replace a foreign hook" "$S/hooks.sh" install .

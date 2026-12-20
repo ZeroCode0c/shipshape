@@ -21,6 +21,18 @@ All notable changes to this project are documented here. The format follows
   `CLAUDE.local.md`), warns on tracked agent folders (`.claude/`, `.cursor/`, `.codex/`…),
   detects Claude Code session links in commit messages, and runs `gitleaks` as a second
   secret scanner when it is installed.
+- `remote.sh [repo]`: read-only post-push check of what GitHub shows — remote branch
+  equals HEAD, which account each commit is credited to (GitHub goes by the email),
+  Claude as a contributor, description (set, ≤ 350 characters), topics, detected license,
+  default branch, pushed backup branches, fork status and the last CI run.
+- The audit also looks for private terms inside binary files (image EXIF/XMP, PDF and
+  office metadata), fails on files over 100 MB (GitHub rejects them, history included),
+  and warns on photos with EXIF, tracked archives, editor/OS/build leftovers
+  (`.DS_Store`, `.idea/`, `.vscode/settings.json`, `node_modules/`…), broken relative
+  links in README/CONTRIBUTING and a translated README with fewer sections.
+- Rules: `.gitattributes` in the standard layout, image metadata reviewed with the
+  image, releases/tags only when asked and with audited assets and checksums,
+  third-party code keeps its license, and the `GITHUB_TOKEN`-hides-`gh`-login pitfall.
 - `install.sh` points out when Claude Code is still set to add its attribution
   (`"attribution": {"commit": "", "pr": ""}` in `~/.claude/settings.json`).
 - `tests/hooks-and-audit.sh`, run by CI.

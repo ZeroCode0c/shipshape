@@ -91,6 +91,8 @@ All notable changes to this project are documented here. The format follows
 - Lenguajes compilados: `release.yml` con tags `v*`, tests y GoReleaser
   (`CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w -X main.version={{ .Version }}"`,
   archivos con LICENSE y READMEs, `checksums.txt`).
+- Si el repo tiene `.github/workflows/`, comprueba que el YAML es válido y que las
+  acciones existen antes de subirlo (`actionlint` si está instalado).
 
 ## SECURITY.md
 

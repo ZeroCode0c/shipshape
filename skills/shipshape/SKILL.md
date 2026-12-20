@@ -81,12 +81,15 @@ commit y del push:
 ~/.claude/skills/shipshape/scripts/audit.sh [repo]     # --all para todas las ramas
 ```
 
-Comprueba identidad, firmas de Claude, términos privados (archivos, historial y
-metadatos de commits, como palabras completas), tags anotados (autor y mensaje), secretos
-(y `gitleaks` si está instalado), binarios y archivos > 1 MB, rutas de `$HOME` e IPs
-privadas, archivos locales de agentes (`.claude/settings.local.json`, `CLAUDE.local.md`:
-FAIL; carpetas `.claude/`, `.cursor/`…: WARN), archivos estándar, selector de idioma de
-los README y ramas `backup/…`. **No publiques con FAIL.** Revisa los WARN y explica al
+Comprueba identidad, firmas de Claude, términos privados (archivos de texto **y
+binarios**: metadatos de imágenes, PDF y documentos; historial, metadatos de commits y
+tags anotados), secretos (y `gitleaks` si está instalado), binarios compilados, archivos
+> 1 MB y > 100 MB (GitHub los rechaza: FAIL), fotos con EXIF, archivos comprimidos, rutas
+de `$HOME` e IPs privadas, archivos locales de agentes (`.claude/settings.local.json`,
+`CLAUDE.local.md`: FAIL; carpetas `.claude/`, `.cursor/`…: WARN), restos de editor, SO o
+build (`.DS_Store`, `.idea/`, `.vscode/settings.json`, `node_modules/`…), archivos
+estándar, selector de idioma, enlaces relativos rotos en README/CONTRIBUTING, que la
+traducción tenga las mismas secciones, y ramas `backup/…`. **No publiques con FAIL.** Revisa los WARN y explica al
 usuario los que dejes.
 
 ## 2. Estructura del repo
@@ -100,6 +103,7 @@ CONTRIBUTING.md         cómo montar el entorno, probar, traducir y proponer cam
 SECURITY.md             si el programa ejecuta comandos, abre puertos o guarda credenciales
 CODE_OF_CONDUCT.md      Contributor Covenant 2.1 (enlazado), opcional en repos pequeños
 .editorconfig
+.gitattributes          `* text=auto eol=lf` (+ `*.png binary`…): sin CRLF mezclados
 .gitignore              binarios, dist/, coverage, editores, .env
 Makefile                build, test, check (= lo que corre el CI), install, screenshots
 .github/
@@ -143,7 +147,8 @@ CHANGELOG, CI) e [references/i18n.md](references/i18n.md) (traducciones).
   `capture-pane -e`), ANSI → HTML → Chromium headless con `--force-device-scale-factor=2`
   y marco de ventana oscuro.
 - Datos de demo inventados y traducidos por idioma (nombres de archivos, carpetas),
-  sin rutas, hosts ni nombres reales. Revisa cada imagen antes de commitearla.
+  sin rutas, hosts ni nombres reales. Revisa cada imagen antes de commitearla: lo que se
+  ve **y** sus metadatos (EXIF/XMP de fotos, autor de PDFs; `exiftool -all=` los quita).
 - Si el programa pide contraseñas o confirma algo al arrancar (sudo…), neutralízalo en la
   demo (p. ej. un `sudo` falso al principio del `PATH`) para no enviar teclas a un prompt
   real.
@@ -177,6 +182,13 @@ español**. Resumen (detalle en [references/i18n.md](references/i18n.md)):
   `git checkout --orphan`, un commit limpio, `git branch -M main`.
 - Versiones SemVer; `CHANGELOG.md` con sección `[Unreleased]` que pasa a `[x.y.z] - fecha`
   al etiquetar `vx.y.z`.
+- Releases, tags, issues o PRs **solo si el usuario los pide**: publicar el código no
+  incluye crearlos. Los archivos de una release se auditan aparte (el audit del código no
+  ve dentro de un `.zip` ni de un binario) y van con `checksums.txt` (SHA-256).
+- **Código de terceros**: si el repo copia, modifica o incluye código ajeno, conserva su
+  licencia y su copyright (`LICENSE`/`NOTICE` junto al código o en `THIRD_PARTY.md`) y
+  comprueba que es compatible con la del repo. Llamar a un programa externo por CLI no
+  obliga a eso. Ante dudas de licencias, dilo; no des conclusiones legales.
 
 ## 5. Flujo para publicar un repo
 
@@ -195,6 +207,11 @@ español**. Resumen (detalle en [references/i18n.md](references/i18n.md)):
 7. `audit.sh` sin FAIL.
 8. Con el sí del usuario: `gh repo create <alias>/<repo> --public --source . --remote
    origin --description "…"`, `git push -u origin main`, `gh repo edit --add-topic …`.
-9. Espera al CI de `main` (`gh run list --workflow ci.yml --branch main`) y arregla lo que
-   falle; los runners no son tu máquina (shell, rutas, versiones).
+9. Espera al CI de `main` (`gh run watch`) y arregla lo que falle; los runners no son tu
+   máquina (shell, rutas, versiones). Luego comprueba lo que GitHub muestra de verdad:
+   `~/.claude/skills/shipshape/scripts/remote.sh` (HEAD remoto = local, a qué **cuenta**
+   atribuye GitHub cada commit —va por el email, no por el nombre—, descripción ≤ 350
+   caracteres, topics, licencia detectada, rama por defecto, ramas `backup/…` subidas,
+   último CI). Si `gh` da 403 o le faltan permisos con la sesión iniciada, casi siempre es
+   un `GITHUB_TOKEN` en el entorno que tapa el login: `env -u GITHUB_TOKEN gh …`.
 10. Informa: URL, qué se verificó, qué no, y avisos pendientes.
