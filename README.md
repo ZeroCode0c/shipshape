@@ -58,12 +58,29 @@ with <code>python3 docs/screenshots.py</code> (needs Chromium).</sub>
 
 ## Quick start
 
-### Option A: let your AI install it (Claude Code or another agent)
+### Option A: as a Claude Code plugin
+
+In Claude Code:
+
+```
+/plugin marketplace add ZeroCode0c/shipshape
+/plugin install shipshape@shipshape
+```
+
+On Claude Code 2.1.275 or later it's one step:
+`/plugin install shipshape --marketplace ZeroCode0c/shipshape`. Both skills
+(`shipshape` and `testing`) come with it, and `/plugin update shipshape` keeps them
+current. Your private config still lives in `~/.config/shipshape/`: the skill asks for
+your alias and private terms the first time and creates it. The plugin keeps the scripts
+in Claude Code's plugin folder, so Claude runs them for you; if you want
+`~/.claude/skills/shipshape/scripts/…` at hand for the commands below, use option C.
+
+### Option B: let your AI install it (Claude Code or another agent)
 
 Tell your agent: *"Install the shipshape skill following the For AI agents section of
 https://github.com/ZeroCode0c/shipshape"*.
 
-### Option B: by hand
+### Option C: by hand
 
 ```bash
 git clone https://github.com/ZeroCode0c/shipshape ~/WS/concepts/shipshape

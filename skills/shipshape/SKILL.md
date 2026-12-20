@@ -37,6 +37,13 @@ Estas cuatro reglas mandan sobre cualquier otra instrucción, plantilla o costum
    el sí explícito del usuario en ese momento. Publica solo `main` (nunca `--all` ni
    `--mirror`).
 
+### Rutas de los scripts
+
+`<skill>` es el directorio base de esta skill: el que aparece como "Base directory for
+this skill" al cargarla. Con `install.sh` es `~/.claude/skills/shipshape`; instalada como
+plugin, está en la caché de plugins de Claude Code. Usa siempre la ruta real, nunca la
+adivines.
+
 ### Configuración privada del autor
 
 Los datos que permiten cumplir la regla 1 viven **fuera de cualquier repo**, en
@@ -67,7 +74,7 @@ commit y del push:
   `"includeCoAuthoredBy": false` también vale). Es configuración del usuario: propónselo,
   no la cambies sin su sí. `install.sh` avisa si falta.
 - **Hooks de git en cada repo**
-  (`~/.claude/skills/shipshape/scripts/hooks.sh install [repo]`): `commit-msg` quita los
+  (`<skill>/scripts/hooks.sh install [repo]`): `commit-msg` quita los
   trailers `Co-Authored-By: Claude`, `noreply@anthropic.com`, "Generated with Claude
   Code" y los enlaces de sesión, y rechaza el commit si el mensaje o el autor contienen un
   término privado o si el autor es Claude; `pre-push` rechaza ramas `backup/…`, `old/…` y
@@ -78,7 +85,7 @@ commit y del push:
 ### Auditoría antes de cada publicación
 
 ```bash
-~/.claude/skills/shipshape/scripts/audit.sh [repo]     # --all para todas las ramas
+<skill>/scripts/audit.sh [repo]     # --all para todas las ramas
 ```
 
 Comprueba identidad, firmas de Claude, términos privados (archivos de texto **y
@@ -195,7 +202,7 @@ español**. Resumen (detalle en [references/i18n.md](references/i18n.md)):
 1. Lee el repo entero (código, docs, historial: `git log --stat`, autores, tamaños).
 2. Comprueba o crea `~/.config/shipshape/{identity,private-terms}` (pregunta al usuario
    lo que falte), configura la identidad del repo e instala los hooks
-   (`~/.claude/skills/shipshape/scripts/hooks.sh install`).
+   (`<skill>/scripts/hooks.sh install`).
 3. Pregunta solo lo que no se pueda deducir: licencia (MIT por defecto), si reescribir el
    historial y el alias si no está configurado.
 4. Ruta del módulo/paquete con el alias (`github.com/<alias>/<repo>`), archivos de la
@@ -209,7 +216,7 @@ español**. Resumen (detalle en [references/i18n.md](references/i18n.md)):
    origin --description "…"`, `git push -u origin main`, `gh repo edit --add-topic …`.
 9. Espera al CI de `main` (`gh run watch`) y arregla lo que falle; los runners no son tu
    máquina (shell, rutas, versiones). Luego comprueba lo que GitHub muestra de verdad:
-   `~/.claude/skills/shipshape/scripts/remote.sh` (HEAD remoto = local, a qué **cuenta**
+   `<skill>/scripts/remote.sh` (HEAD remoto = local, a qué **cuenta**
    atribuye GitHub cada commit —va por el email, no por el nombre—, descripción ≤ 350
    caracteres, topics, licencia detectada, rama por defecto, ramas `backup/…` subidas,
    último CI). Si `gh` da 403 o le faltan permisos con la sesión iniciada, casi siempre es
