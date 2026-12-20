@@ -1,0 +1,12 @@
+{
+  "name": "shipshape",
+  "version": "0.2.0",
+  "description": "Publish repos the same way every time: author privacy by default, no AI co-authors, bilingual READMEs, i18n, CI, a pre-publish audit, git hooks and a post-push GitHub check. Includes a testing skill that hunts for bugs.",
+  "author": {
+    "name": "ZeroCode0c"
+  },
+  "homepage": "https://github.com/ZeroCode0c/shipshape",
+  "repository": "https://github.com/ZeroCode0c/shipshape",
+  "license": "MIT",
+  "keywords": ["publishing", "github", "privacy", "audit", "i18n", "conventions", "testing"]
+}

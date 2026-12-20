@@ -27,6 +27,22 @@ jobs:
             grep -q "^name: $n\$" "$f"
             grep -q '^description: .\{40,\}' "$f"
           done
+      - name: Plugin manifests (valid JSON, semver, the skills exist)
+        run: |
+          python3 - <<'PY'
+          import json, re, pathlib, sys
+          plugin = json.load(open(".claude-plugin/plugin.json"))
+          market = json.load(open(".claude-plugin/marketplace.json"))
+          errors = []
+          if plugin.get("name") != "shipshape": errors.append("plugin.json name must be shipshape")
+          if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", plugin.get("version", "")): errors.append("plugin.json version is not semver")
+          if not any(p.get("name") == plugin["name"] and p.get("source") == "./" for p in market.get("plugins", [])):
+              errors.append("marketplace.json must list the plugin with source ./")
+          skills = sorted(p.parent.name for p in pathlib.Path("skills").glob("*/SKILL.md"))
+          if not skills: errors.append("no skills/*/SKILL.md")
+          print("skills:", ", ".join(skills))
+          sys.exit("\n".join(errors) or None)
+          PY
       - name: Every references/ link in a SKILL.md resolves
         run: |
           rc=0

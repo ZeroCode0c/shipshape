@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "shipshape",
+  "description": "shipshape: skills to publish repos without leaking who you are",
+  "owner": {
+    "name": "ZeroCode0c"
+  },
+  "plugins": [
+    {
+      "name": "shipshape",
+      "description": "Publish repos the same way every time: author privacy by default, no AI co-authors, bilingual READMEs, i18n, CI and a pre-publish audit, plus a testing skill.",
+      "author": {
+        "name": "ZeroCode0c"
+      },
+      "source": "./",
+      "category": "development",
+      "homepage": "https://github.com/ZeroCode0c/shipshape"
+    }
+  ]
+}
