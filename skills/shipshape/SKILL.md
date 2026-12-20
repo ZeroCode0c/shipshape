@@ -96,8 +96,10 @@ de `$HOME` e IPs privadas, archivos locales de agentes (`.claude/settings.local.
 `CLAUDE.local.md`: FAIL; carpetas `.claude/`, `.cursor/`…: WARN), restos de editor, SO o
 build (`.DS_Store`, `.idea/`, `.vscode/settings.json`, `node_modules/`…), archivos
 estándar, selector de idioma, enlaces relativos rotos en README/CONTRIBUTING, que la
-traducción tenga las mismas secciones, y ramas `backup/…`. **No publiques con FAIL.** Revisa los WARN y explica al
-usuario los que dejes.
+traducción tenga las mismas secciones, y ramas `backup/…`. **No publiques con FAIL.**
+Revisa cada WARN: arréglalo o, si es correcto (una IP de ejemplo, una carpeta `.claude/`
+pensada para contribuidores), añádelo a `.shipshape-allow` con el motivo en un comentario,
+con el sí del usuario. Nunca lo uses para silenciar algo sin revisarlo.
 
 ## 2. Estructura del repo
 

@@ -6,7 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
+
+- Install as a Claude Code plugin: `/plugin marketplace add ZeroCode0c/shipshape` and
+  `/plugin install shipshape@shipshape` (`.claude-plugin/plugin.json` and
+  `marketplace.json`). `install.sh` keeps working.
+- `.shipshape-allow`: reviewed warning items (a path, `file:ip` or a shell glob, with a
+  comment) are skipped and counted, so the real warnings stay visible. FAILs can't be
+  allowed.
+- macOS support: the scripts run with BSD tools and the system bash 3.2, and CI runs the
+  tests on Ubuntu and macOS. The audit also catches Mach-O and PE binaries, not only ELF.
+- `tests/remote.sh`: `remote.sh` against a fake `gh`, 19 cases, run by CI.
 
 - `hooks.sh install|uninstall|status [repo]`: git hooks that stop problems before they
   reach the history or the remote, since a rewritten public history is never fully gone.
@@ -47,6 +59,15 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - `audit.sh` and `hooks.sh` share their config and patterns through `scripts/lib.sh`.
+- SKILL.md refers to its scripts by the skill's own folder, so it works from the plugin
+  cache too; installed hooks find the skill again after a plugin update.
+- CI is split into a lint job and a test job on Ubuntu and macOS.
+
+### Fixed
+
+- `remote.sh`: a non-GitHub remote with a slash was taken for a GitHub slug, a branch
+  missing on GitHub printed the 404 body as its SHA, and no CI runs read "running on
+  null".
 
 - The repo is now a collection of skills. `install.sh` links every skill under `skills/`,
   or only the ones named as arguments (`install.sh testing`), and rejects unknown names.
@@ -65,5 +86,6 @@ All notable changes to this project are documented here. The format follows
   branches. The author's identity and private terms live outside any repo.
 - `install.sh`: links the skill into `~/.claude/skills` and creates the private config.
 
-[Unreleased]: https://github.com/ZeroCode0c/shipshape/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ZeroCode0c/shipshape/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ZeroCode0c/shipshape/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ZeroCode0c/shipshape/releases/tag/v0.1.0

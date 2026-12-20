@@ -131,6 +131,20 @@ Código de salida `0` = listo, `1` = problemas bloqueantes, `2` = error de uso.
 anotados se revisan siempre y, si [gitleaks](https://github.com/gitleaks/gitleaks) está
 instalado, se ejecuta como segundo detector de secretos.
 
+Un aviso que ya revisaste y aceptas va en `.shipshape-allow`, en la raíz del repo, para
+que deje de salir y los avisos reales se sigan viendo. Un elemento por línea, tal como lo
+muestra el aviso (una ruta, `archivo:ip`) o un patrón de shell, con el motivo:
+
+```
+docs/screenshots.py:192.168.7.20   # IP inventada de la captura de demo
+tests/*:192.168.50.*               # la red de los tests
+```
+
+La auditoría cuenta los elementos omitidos. Un FAIL no se puede omitir.
+
+Funciona igual con herramientas de Linux y de macOS (GNU o BSD, bash 3.2+); el CI prueba
+ambos.
+
 Después del push, comprueba lo que muestra GitHub (solo lectura, necesita `gh`):
 
 ```bash

@@ -9,12 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the audit reads the whole history
       - name: Shell syntax
         run: for f in install.sh skills/*/scripts/*.sh tests/*.sh; do bash -n "$f"; done
       - name: shellcheck
@@ -47,11 +45,29 @@ jobs:
         run: |
           rc=0
           for f in skills/*/SKILL.md; do
-            for l in $(grep -o '](references/[^)#]*)' "$f" | sed 's/^](//; s/)$//'); do
+            while IFS= read -r l; do
               [ -e "$(dirname "$f")/$l" ] || { echo "$f: broken link $l"; rc=1; }
-            done
+            done < <(grep -o '](references/[^)#]*)' "$f" | sed 's/^](//; s/)$//')
           done
           exit $rc
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the audit reads the whole history
+      - name: On macOS, use the system bash 3.2 and BSD tools, like a user's Mac
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sysbash" && ln -s /bin/bash "$RUNNER_TEMP/sysbash/bash"
+          echo "$RUNNER_TEMP/sysbash" >>"$GITHUB_PATH"
+      - name: Tool versions
+        run: bash --version | head -1; git --version; jq --version
       - name: The repo passes its own audit
         run: skills/shipshape/scripts/audit.sh .
       - name: The audit catches a Claude co-author

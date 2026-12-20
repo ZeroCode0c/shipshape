@@ -136,6 +136,19 @@ colors when the output isn't a terminal. Annotated tags are always checked, and 
 [gitleaks](https://github.com/gitleaks/gitleaks) is installed it runs as a second secret
 scanner.
 
+A warning you've checked and accept goes in `.shipshape-allow` at the repo root, so it
+stops showing up and the real ones stay visible. One item per line, as the warning prints
+it (a path, `file:ip`) or a shell glob, with the reason:
+
+```
+docs/screenshots.py:192.168.7.20   # made-up IP in the demo screenshot
+tests/*:192.168.50.*               # the test network
+```
+
+The audit counts the skipped items. A FAIL can't be allowed.
+
+It runs with Linux and macOS tools alike (GNU or BSD, bash 3.2+); CI tests both.
+
 After pushing, check what GitHub shows (read-only, needs `gh`):
 
 ```bash

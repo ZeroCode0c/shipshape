@@ -1,2 +1,4 @@
 # Reviewed audit warnings (see audit.sh --help).
-docs/screenshots.py:192.168.7.20  # made-up IP in the demo screenshot
+docs/screenshots.py:192.168.7.20   # made-up IP in the demo screenshot
+README*.md:192.168.7.20            # the same IP, quoted as the allow example
+tests/hooks-and-audit.sh:192.168.* # fixture for the IP and allow checks
