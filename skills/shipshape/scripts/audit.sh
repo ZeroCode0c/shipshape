@@ -278,7 +278,7 @@ for f in README*.md CONTRIBUTING*.md; do
 	while IFS= read -r l; do
 		l="${l%%#*}"; l="${l%% *}"
 		case "$l" in '' | http:* | https:* | mailto:* | /*) continue ;; esac
-		[ -e "$l" ] || broken+="$f→$l "
+		[ -e "$l" ] || broken+="${f}→${l} "
 	done < <(grep -oE '\]\([^)]+\)|(src|href)="[^"]+"' "$f" | sed -E 's/^\]\(//; s/\)$//; s/^(src|href)="//; s/"$//')
 done
 drop_allowed "$broken"; broken="$KEPT"
