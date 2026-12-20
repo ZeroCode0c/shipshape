@@ -135,8 +135,11 @@ else
 	# count as a name.
 	in_files=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IliwE -- "$pattern" 2>/dev/null || true)
 	# Binary files too: image EXIF/XMP, PDF and office metadata carry author names.
-	in_bin=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -LI -- '' 2>/dev/null | tr '\n' '\0' |
-		xargs -0 -r grep -aliwE -- "$pattern" 2>/dev/null || true)
+	# Binary = every file minus the text ones (grep -I lists text files the same
+	# way in GNU and BSD grep; empty files count as binary here, harmlessly).
+	in_bin=$(comm -23 <(git ls-files -co --exclude-standard | sort) \
+		<(git ls-files -z -co --exclude-standard | xargs -0 -r grep -Il -- '' 2>/dev/null | sort) |
+		tr '\n' '\0' | xargs -0 -r grep -aliwE -- "$pattern" 2>/dev/null || true)
 	in_hist=""
 	if [ "$has_commits" = 1 ]; then
 		in_hist=$(git log "${revs[@]}" --format='%h' -p --text -E -i -G"\\b($pattern)\\b" 2>/dev/null | grep -E '^[0-9a-f]{7,}$' | head -5 || true)

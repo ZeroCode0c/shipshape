@@ -16,7 +16,7 @@ failed=0
 pass() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; failed=1; }
 expect_ok() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$d"; else bad "$d"; fi; }
-expect_no() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then bad "$d"; else pass "$d"; fi; }
+expect_no() { local d="$1" out; shift; if out=$("$@" 2>&1); then bad "$d"; printf '%s\n' "$out" | sed 's/^/     | /'; else pass "$d"; fi; }
 
 cd "$tmp" && git init -q --bare remote.git && git init -q -b main repo && cd repo || exit 1
 git config user.name demo && git config user.email demo@example.com
@@ -59,7 +59,9 @@ expect_no "audit --rev on a bad revision is a usage error" "$S/audit.sh" . --rev
 # audit: general checks on a fresh repo (no hooks, so bad commits get in)
 # Capture first: with pipefail, `audit | grep -q` reports audit's status or a SIGPIPE.
 audit_out() { "$S/audit.sh" . 2>&1 || true; }
-expect_warn() { if audit_out | grep -E '^WARN' | grep -F -- "$2" >/dev/null; then pass "$1"; else bad "$1"; fi; }
+expect_warn() {
+	if audit_out | grep -E '^WARN' | grep -F -- "$2" >/dev/null; then pass "$1"; else bad "$1"; audit_out | sed 's/^/     | /'; fi
+}
 cd "$tmp" && git init -q -b main general && cd general || exit 1
 git config user.name demo && git config user.email demo@example.com
 mkdir -p .github/workflows && : >.github/workflows/ci.yml && : >.gitignore && : >CHANGELOG.md && echo "Copyright (c) 2026 demo" >LICENSE
