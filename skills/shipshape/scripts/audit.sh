@@ -203,18 +203,22 @@ if [ "$has_commits" = 1 ]; then
 fi
 [ -n "$huge" ] && fail "files over 100 MB, which GitHub rejects (use a release asset or Git LFS): $huge"
 # ELF (Linux), Mach-O (macOS, thin or universal) and PE (Windows .exe/.dll).
-exe=$(git ls-files -co --exclude-standard | while IFS= read -r f; do
-	[ -f "$f" ] || continue
-	magic=$(head -c 4 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')
-	case "$magic" in
-	7f454c46 | cffaedfe | feedfacf | cefaedfe | feedface | cafebabe) ;;
-	4d5a*) case "$f" in *.exe | *.dll | *.EXE | *.DLL) ;; *) continue ;; esac ;;
-	*) continue ;;
-	esac
-	# cafebabe is also a Java .class; only a universal binary when not .class.
-	[ "$magic" = cafebabe ] && case "$f" in *.class) continue ;; esac
-	printf '%s ' "$f"
-done)
+# A function, not inline: bash 3.2 (macOS) can't parse a case inside $(…).
+list_executables() {
+	local f magic
+	git ls-files -co --exclude-standard | while IFS= read -r f; do
+		[ -f "$f" ] || continue
+		magic=$(head -c 4 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+		case "$magic" in
+		(7f454c46 | cffaedfe | feedfacf | cefaedfe | feedface) ;;
+		(cafebabe) case "$f" in (*.class) continue ;; esac ;; # Java class files share it
+		(4d5a*) case "$f" in (*.exe | *.dll | *.EXE | *.DLL) ;; (*) continue ;; esac ;;
+		(*) continue ;;
+		esac
+		printf '%s ' "$f"
+	done
+}
+exe=$(list_executables)
 [ -n "$exe" ] && fail "compiled binaries are tracked (build them in CI/releases instead): $exe"
 
 # Photos keep EXIF (camera, date, sometimes GPS); archives hide whatever is inside.
