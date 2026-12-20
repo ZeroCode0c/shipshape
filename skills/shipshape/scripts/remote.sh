@@ -35,7 +35,9 @@ cd "$repo" 2>/dev/null || { echo "not a directory: $repo" >&2; exit 2; }
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git repository: $repo" >&2; exit 2; }
 command -v gh >/dev/null || { echo "gh is required (https://cli.github.com)" >&2; exit 2; }
 url=$(git remote get-url "$remote" 2>/dev/null) || { echo "no remote named $remote" >&2; exit 2; }
-slug=$(printf '%s' "$url" | sed -E 's#^(https://[^/]*github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##')
+gh_re='^(https://([^@/]*@)?github\.com/|git@github\.com:|ssh://git@github\.com/)'
+printf '%s' "$url" | grep -qE "$gh_re" || { echo "not a GitHub remote: $url" >&2; exit 2; }
+slug=$(printf '%s' "$url" | sed -E "s#$gh_re##; s#\\.git\$##; s#/\$##")
 case "$slug" in */*) ;; *) echo "not a GitHub remote: $url" >&2; exit 2 ;; esac
 
 if [ -t 1 ] || [ -n "${FORCE_COLOR:-}" ]; then R=$'\e[31m' Y=$'\e[33m' G=$'\e[32m' B=$'\e[1m' N=$'\e[0m'; else R='' Y='' G='' B='' N=''; fi
@@ -52,7 +54,8 @@ printf '%sshipshape remote%s — %s (%s)\n\n' "$B" "$N" "$slug" "$visibility"
 
 # ── Local and remote agree ───────────────────────────────────────────────────
 branch=$(git branch --show-current)
-remote_sha=$(gh api "repos/$slug/commits/$branch" --jq .sha 2>/dev/null || true)
+# On a 404, gh prints the error body on stdout: keep only a real SHA.
+remote_sha=$(gh api "repos/$slug/commits/$branch" --jq .sha 2>/dev/null | grep -E '^[0-9a-f]{40}$' || true)
 local_sha=$(git rev-parse HEAD)
 if [ -z "$remote_sha" ]; then
 	warn "branch $branch isn't on GitHub yet"
@@ -99,7 +102,7 @@ if [ -z "$license" ] || [ "$license" = NOASSERTION ]; then warn "GitHub detects 
 leaked=$(gh api "repos/$slug/branches?per_page=100" --jq '.[].name' 2>/dev/null | grep -iE -- "$LOCAL_BRANCH_RE" || true)
 [ -n "$leaked" ] && fail "local-only branches are on GitHub: $(echo $leaked) (delete them: git push $remote --delete <branch>)"
 run=$(gh run list --repo "$slug" --branch "$branch" --limit 1 --json status,conclusion,headSha \
-	--jq '.[0] | "\(.status) \(.conclusion) \(.headSha)"' 2>/dev/null || true)
+	--jq '.[0] // empty | "\(.status) \(.conclusion) \(.headSha)"' 2>/dev/null || true)
 if [ -z "$run" ]; then
 	warn "no CI runs on $branch"
 else

@@ -47,6 +47,8 @@ jobs:
         run: for s in skills/shipshape/scripts/{audit,hooks,remote}.sh; do "$s" --help >/dev/null; done
       - name: Hooks and audit (tags, agent files) catch bad cases and pass good ones
         run: tests/hooks-and-audit.sh
+      - name: remote.sh against a fake gh
+        run: tests/remote.sh
       - name: install.sh is idempotent
         run: |
           export CLAUDE_SKILLS_DIR=$RUNNER_TEMP/skills XDG_CONFIG_HOME=$RUNNER_TEMP/config
