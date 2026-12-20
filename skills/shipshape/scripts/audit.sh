@@ -2,10 +2,13 @@
 # shipshape audit — checks a git repo against the shipshape conventions before
 # it is published or pushed.
 #
-#   audit.sh [REPO_DIR] [--all]     (default: current directory, current branch)
+#   audit.sh [REPO_DIR] [--all | --rev REV]   (default: current directory, HEAD)
 #
 # --all audits every local branch instead of just the current one (what a
-# `git push --all` would publish).
+# `git push --all` would publish). --rev audits the history of one revision
+# (the pre-push hook uses it for each ref being pushed). Annotated tags are
+# always checked too, because `git push --tags` publishes them.
+# If gitleaks is installed it also runs, as a second secret scanner.
 #
 # Exit code: 0 = ready, 1 = blocking problems (FAIL), 2 = usage error.
 # WARN lines are things to review, not blockers.
@@ -19,23 +22,25 @@
 
 set -uo pipefail
 
-CONFIG_DIR="${SHIPSHAPE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/shipshape}"
-TERMS_FILE="$CONFIG_DIR/private-terms"
-identity_value() { [ -r "$CONFIG_DIR/identity" ] && sed -n "s/^$1=//p" "$CONFIG_DIR/identity" | head -1; }
-ALIAS_NAME="${SHIPSHAPE_ALIAS_NAME:-$(identity_value name)}"
-ALIAS_EMAIL="${SHIPSHAPE_ALIAS_EMAIL:-$(identity_value email)}"
+# shellcheck source=lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 repo="."
-range_all=0
-for a in "$@"; do
-	case "$a" in
+range_all=0 rev=""
+while [ $# -gt 0 ]; do
+	case "$1" in
 	--all) range_all=1 ;;
+	--rev)
+		[ $# -ge 2 ] || { echo "--rev needs a revision" >&2; exit 2; }
+		rev="$2"; shift ;;
 	-h | --help)
-		sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
-	*) repo="$a" ;;
+	-*) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
+	*) repo="$1" ;;
 	esac
+	shift
 done
 
 cd "$repo" 2>/dev/null || { echo "not a directory: $repo" >&2; exit 2; }
@@ -47,9 +52,15 @@ fail() { printf '%sFAIL%s %s\n' "$R" "$N" "$*"; fails=$((fails + 1)); }
 warn() { printf '%sWARN%s %s\n' "$Y" "$N" "$*"; warns=$((warns + 1)); }
 ok() { printf '%s ok %s %s\n' "$G" "$N" "$*"; }
 
-if [ "$range_all" = 1 ]; then revs=(--branches); scope="all local branches"; else revs=(HEAD); scope="$(git branch --show-current 2>/dev/null || echo HEAD)"; fi
+if [ -n "$rev" ]; then
+	git rev-parse --verify -q "$rev^{commit}" >/dev/null || { echo "not a commit: $rev" >&2; exit 2; }
+	revs=("$rev"); scope="$rev"
+elif [ "$range_all" = 1 ]; then revs=(--branches); scope="all local branches"
+else revs=(HEAD); scope="$(git branch --show-current 2>/dev/null || echo HEAD)"; fi
 has_commits=1
-git rev-parse --verify -q HEAD >/dev/null || has_commits=0
+git rev-parse --verify -q "${rev:-HEAD}" >/dev/null || has_commits=0
+# Annotated tags: tagger and message (lightweight tags have neither).
+tags=$(git for-each-ref refs/tags --format='%(if)%(taggername)%(then)%(refname:short) | %(taggername) %(taggeremail) | %(contents)%(end)' | sed '/^$/d')
 
 printf '%sshipshape audit%s — %s (%s)\n\n' "$B" "$N" "$(basename "$(git rev-parse --show-toplevel)")" "$scope"
 
@@ -78,7 +89,7 @@ fi
 if [ "$has_commits" = 1 ]; then
 	ai=$(git log "${revs[@]}" --format='%h %an <%ae> | %cn <%ce>%n%(trailers:key=Co-authored-by,valueonly)' |
 		grep -iE 'claude|anthropic' || true)
-	ai_msg=$(git log "${revs[@]}" --format='%h %B' | grep -iE 'generated with .*claude|co-authored-by:.*(claude|anthropic)|noreply@anthropic\.com' || true)
+	ai_msg=$(git log "${revs[@]}" --format='%h %B' | grep -iE -- "$AI_LINE_RE" || true)
 	if [ -n "$ai$ai_msg" ]; then
 		fail "Claude appears as author/co-author in the history (rewrite those commits before pushing):"
 		printf '%s\n%s\n' "$ai" "$ai_msg" | sed '/^$/d' | sort -u | sed 's/^/       /'
@@ -86,24 +97,15 @@ if [ "$has_commits" = 1 ]; then
 		ok "no Claude/Anthropic author, co-author or 'Generated with' line in commits"
 	fi
 fi
+ai_tags=$(printf '%s\n' "$tags" | grep -iE -- "$AI_LINE_RE|\| [^|]*(claude|anthropic)[^|]* \|" | cut -d'|' -f1 | sort -u || true)
+[ -n "$ai_tags" ] && fail "Claude appears in annotated tags (tagger or message): $(echo $ai_tags) — delete and recreate them"
 
 # ── 3. Private terms (real name, personal email…) ────────────────────────────
-terms=()
-if [ -r "$TERMS_FILE" ]; then
-	while IFS= read -r t; do
-		t="${t%%#*}"
-		t="$(printf '%s' "$t" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-		[ -z "$t" ] && continue
-		# Literal text: escape ERE metacharacters (an email's dots), and let
-		# "First Last" match any run of whitespace between the words.
-		t="$(printf '%s' "$t" | sed -e 's/[][\\.*^$+?(){}|/]/\\&/g' -e 's/[[:space:]]\{1,\}/[[:space:]]+/g')"
-		terms+=("$t")
-	done <"$TERMS_FILE"
-fi
-if [ "${#terms[@]}" = 0 ]; then
+load_private_terms
+if [ "$TERMS_COUNT" = 0 ]; then
 	warn "no private terms in $TERMS_FILE: real-name check skipped"
 else
-	pattern=$(printf '%s|' "${terms[@]}"); pattern="${pattern%|}"
+	pattern="$PRIVATE_RE"
 	# -w: whole words only, so "readProtocolsOnce" inside a Go binary doesn't
 	# count as a name.
 	in_files=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IliwE -- "$pattern" 2>/dev/null || true)
@@ -112,13 +114,15 @@ else
 		in_hist=$(git log "${revs[@]}" --format='%h' -p --text -E -i -G"\\b($pattern)\\b" 2>/dev/null | grep -E '^[0-9a-f]{7,}$' | head -5 || true)
 		in_meta=$(git log "${revs[@]}" --format='%h %an %ae %cn %ce %B' | grep -iwE -- "$pattern" | cut -c1-80 | head -5 || true)
 	fi
-	if [ -n "$in_files$in_hist${in_meta:-}" ]; then
-		fail "a private term appears in the repo (${#terms[@]} terms checked):"
+	in_tags=$(printf '%s\n' "$tags" | grep -iwE -- "$pattern" | cut -d'|' -f1 | sort -u || true)
+	if [ -n "$in_files$in_hist${in_meta:-}$in_tags" ]; then
+		fail "a private term appears in the repo ($TERMS_COUNT terms checked):"
 		[ -n "$in_files" ] && printf '       file: %s\n' $in_files
 		[ -n "$in_hist" ] && printf '       commit (content): %s\n' $in_hist
 		[ -n "${in_meta:-}" ] && printf '       commit (metadata): %s\n' "$in_meta"
+		[ -n "$in_tags" ] && printf '       tag: %s\n' $in_tags
 	else
-		ok "no private term in files, history or commit metadata (${#terms[@]} terms)"
+		ok "no private term in files, history, commit metadata or tags ($TERMS_COUNT terms)"
 	fi
 fi
 
@@ -136,6 +140,21 @@ else
 	ok "no private keys or API tokens found"
 fi
 [ -n "$env_files" ] && warn "files that usually hold secrets are tracked: $(echo $env_files)"
+if command -v gitleaks >/dev/null 2>&1; then
+	# Exit code 3 = leaks found, so a gitleaks error isn't mistaken for a leak.
+	gl_args=(--no-banner --redact --verbose --log-level error --exit-code 3)
+	if [ -n "$rev" ]; then gl_args+=(--log-opts "$rev"); elif [ "$range_all" = 1 ]; then gl_args+=(--log-opts --branches); else gl_args+=(--log-opts HEAD); fi
+	if [ "$has_commits" = 0 ]; then
+		:
+	elif gl_out=$(gitleaks git "${gl_args[@]}" . 2>&1); then
+		ok "gitleaks found no secrets in the history"
+	elif [ $? = 3 ]; then
+		fail "gitleaks found secrets (run: gitleaks git -v . for details):"
+		printf '%s\n' "$gl_out" | grep -E '^(RuleID|File|Commit):' | head -9 | sed 's/^/       /'
+	else
+		warn "gitleaks could not run (needs v8.19+): $(printf '%s' "$gl_out" | head -1)"
+	fi
+fi
 
 # ── 5. Binaries and big files ────────────────────────────────────────────────
 big=""
@@ -163,7 +182,14 @@ ips=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IoE -- '\b(10|1
 	grep -vE ':(192\.168\.1\.(1|10|100)|10\.0\.0\.(1|5))$' | sort -u | head -5 || true)
 [ -n "$ips" ] && warn "private IP addresses (check they are examples, not your network): $(echo $ips)"
 
-# ── 7. Standard files ────────────────────────────────────────────────────────
+# ── 7. Agent leftovers ───────────────────────────────────────────────────────
+# Local agent settings are personal by design (permissions, paths, hosts).
+agent_local=$(git ls-files -co --exclude-standard | grep -E '(^|/)(\.claude/settings\.local\.json|CLAUDE\.local\.md|\.claude/\.credentials\.json)$' || true)
+[ -n "$agent_local" ] && fail "local AI agent files are tracked (personal by design; untrack them and add them to .gitignore): $(echo $agent_local)"
+agent_dirs=$(git ls-files -co --exclude-standard | grep -oE '^(\.claude|\.cursor|\.codex|\.windsurf|\.aider[^/]*|\.continue|\.gemini)(/|$)' | sed 's,/$,,' | sort -u || true)
+[ -n "$agent_dirs" ] && warn "AI agent folders are tracked (fine if they are meant for contributors; check they hold nothing personal): $(echo $agent_dirs)"
+
+# ── 8. Standard files ────────────────────────────────────────────────────────
 missing=()
 for f in README.md README.es.md LICENSE CHANGELOG.md .gitignore; do
 	[ -e "$f" ] || missing+=("$f")
@@ -178,8 +204,8 @@ if [ -e README.es.md ] && ! grep -qE '^\[English\]\(README\.md\) · \*\*Español
 	warn "README.es.md lacks the language switcher line: [English](README.md) · **Español**"
 fi
 
-# ── 8. Branches that should stay local ───────────────────────────────────────
-backups=$(git branch --format='%(refname:short)' | grep -iE '^(backup|bak|old|wip)[/_-]' || true)
+# ── 9. Branches that should stay local ───────────────────────────────────────
+backups=$(git branch --format='%(refname:short)' | grep -iE -- "$LOCAL_BRANCH_RE" || true)
 [ -n "$backups" ] && warn "local branches that must not be pushed: $(echo $backups) — push only main (never --all/--mirror)"
 
 echo

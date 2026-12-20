@@ -42,3 +42,12 @@ for f in identity private-terms; do
 done
 
 "$here/skills/shipshape/scripts/audit.sh" --help >/dev/null && echo "✓ audit:  $here/skills/shipshape/scripts/audit.sh"
+
+# Claude Code adds its own attribution to commits and PRs unless told not to.
+# That's the user's config, so only point it out.
+settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+if ! grep -qE '"attribution"|"includeCoAuthoredBy"[[:space:]]*:[[:space:]]*false' "$settings" 2>/dev/null; then
+	echo "! tip:    Claude Code still signs commits and PRs. To stop it, add to $settings:"
+	echo '          "attribution": {"commit": "", "pr": ""}'
+fi
+echo "  hooks:  run $skills/shipshape/scripts/hooks.sh install <repo> in each repo"

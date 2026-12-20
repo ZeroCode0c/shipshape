@@ -16,9 +16,9 @@ jobs:
         with:
           fetch-depth: 0 # the audit reads the whole history
       - name: Shell syntax
-        run: for f in install.sh skills/*/scripts/*.sh; do bash -n "$f"; done
+        run: for f in install.sh skills/*/scripts/*.sh tests/*.sh; do bash -n "$f"; done
       - name: shellcheck
-        run: shellcheck -S warning install.sh skills/*/scripts/*.sh
+        run: shellcheck -S warning install.sh skills/*/scripts/*.sh tests/*.sh
       - name: Skill frontmatter (name matches the folder, real description)
         run: |
           for d in skills/*/; do
@@ -43,6 +43,8 @@ jobs:
           tmp=$(mktemp -d) && cd "$tmp" && git init -q && git config user.name demo && git config user.email demo@example.com
           echo hi > a && git add a && git commit -qm "demo" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
           if "$GITHUB_WORKSPACE/skills/shipshape/scripts/audit.sh" .; then echo "audit should have failed"; exit 1; fi
+      - name: Hooks and audit (tags, agent files) catch bad cases and pass good ones
+        run: tests/hooks-and-audit.sh
       - name: install.sh is idempotent
         run: |
           export CLAUDE_SKILLS_DIR=$RUNNER_TEMP/skills XDG_CONFIG_HOME=$RUNNER_TEMP/config

@@ -8,6 +8,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `hooks.sh install|uninstall|status [repo]`: git hooks that stop problems before they
+  reach the history or the remote, since a rewritten public history is never fully gone.
+  `commit-msg` strips Claude co-author trailers, `noreply@anthropic.com`, "Generated with
+  Claude Code" and session links, and refuses commits whose message or author holds a
+  private term or whose author is Claude. `pre-push` refuses `backup/`, `old/` and `wip/`
+  branches and runs the audit on every ref being pushed. Foreign hooks are never replaced
+  without `--force`.
+- `audit.sh --rev REV` audits the history of one revision.
+- The audit checks annotated tags (tagger and message) for Claude attribution and private
+  terms, fails on tracked local agent files (`.claude/settings.local.json`,
+  `CLAUDE.local.md`), warns on tracked agent folders (`.claude/`, `.cursor/`, `.codex/`…),
+  detects Claude Code session links in commit messages, and runs `gitleaks` as a second
+  secret scanner when it is installed.
+- `install.sh` points out when Claude Code is still set to add its attribution
+  (`"attribution": {"commit": "", "pr": ""}` in `~/.claude/settings.json`).
+- `tests/hooks-and-audit.sh`, run by CI.
+
 - `testing` skill: write tests that hunt for bugs instead of confirming what was
   expected — pick an oracle first (round trip, idempotence, invariants, reference
   implementation, metamorphic relations), stateful model tests, fuzzing, counterexamples
@@ -16,6 +33,8 @@ All notable changes to this project are documented here. The format follows
 - `CONTRIBUTING.md`, with the workflow for turning a real mistake into a rule or a check.
 
 ### Changed
+
+- `audit.sh` and `hooks.sh` share their config and patterns through `scripts/lib.sh`.
 
 - The repo is now a collection of skills. `install.sh` links every skill under `skills/`,
   or only the ones named as arguments (`install.sh testing`), and rejects unknown names.

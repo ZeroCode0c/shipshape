@@ -23,9 +23,14 @@ without leaking who you are, and without the AI signing your work.**
   issue templates, `.editorconfig`, a `Makefile`.
 - **Multilingual from day one.** JSON message catalogs, a first-run language question, a
   `lang` command, and a test that keeps every catalog complete.
+- **Stopped before the commit, not cleaned up after the push.** Git hooks strip Claude's
+  co-author trailers from every commit message, refuse commits that carry a private term
+  and refuse pushes that fail the audit. Rewriting a published history never fully erases
+  it, so this is cheaper than the cure.
 - **A pre-publish audit.** `audit.sh` checks identity, AI trailers, private terms (files,
-  history and commit metadata), secrets, binaries, big files, home paths, private IPs,
-  standard files and backup branches. It refuses to say "ready" while anything is wrong.
+  history, commit metadata and tags), secrets (plus `gitleaks` when installed), binaries,
+  big files, home paths, private IPs, local AI agent files, standard files and backup
+  branches. It refuses to say "ready" while anything is wrong.
 - **Tests that hunt for bugs.** The companion `testing` skill writes properties, stateful
   model tests and fuzz targets instead of only the examples you already thought of, keeps
   every counterexample as a regression test and keeps CI deterministic (Go and Python).
@@ -84,6 +89,9 @@ If the user asks you to install shipshape, follow these exact steps:
 3. Ask the user for their public alias, public email and the terms to protect, and write
    them into those files. Never copy them anywhere else.
 4. Check: `~/.claude/skills/shipshape/scripts/audit.sh --help` prints the help.
+5. If `install.sh` printed the attribution tip, offer the user to add
+   `"attribution": {"commit": "", "pr": ""}` to `~/.claude/settings.json`. Don't change
+   it without their yes.
 
 Don't install to another path unless the user asks.
 
@@ -103,7 +111,27 @@ The audit also works on its own:
 ```
 
 Exit code `0` = ready, `1` = blocking problems, `2` = usage error. `FORCE_COLOR=1` keeps
-colors when the output isn't a terminal.
+colors when the output isn't a terminal. Annotated tags are always checked, and if
+[gitleaks](https://github.com/gitleaks/gitleaks) is installed it runs as a second secret
+scanner.
+
+And so do the hooks, which catch the problems before they reach the history or GitHub:
+
+```bash
+~/.claude/skills/shipshape/scripts/hooks.sh install [repo]   # commit-msg + pre-push
+~/.claude/skills/shipshape/scripts/hooks.sh status [repo]
+~/.claude/skills/shipshape/scripts/hooks.sh uninstall [repo]
+```
+
+| Hook | What it does |
+|---|---|
+| `commit-msg` | Removes `Co-Authored-By: Claude`, `noreply@anthropic.com`, "Generated with Claude Code" and session links from the message. Refuses the commit if the message or the author holds a private term, or if Claude is the author. |
+| `pre-push` | Refuses to push `backup/…`, `old/…` and `wip/…` branches, and runs `audit.sh --rev` on every ref being pushed: any FAIL blocks the push. |
+
+It never replaces a hook that isn't its own (unless `--force`); `--no-verify` skips the
+hooks once. To stop Claude Code from adding its attribution in the first place, add
+`"attribution": {"commit": "", "pr": ""}` to `~/.claude/settings.json` (`install.sh` tells
+you when it's missing).
 
 | Variable | Use |
 |---|---|
@@ -115,7 +143,7 @@ colors when the output isn't a terminal.
 
 | Skill | Loads when | Contents |
 |---|---|---|
-| [`shipshape`](skills/shipshape/SKILL.md) | publishing, releases, README/CI/license, translating, committing | publishing rules and workflow, `audit.sh` |
+| [`shipshape`](skills/shipshape/SKILL.md) | publishing, releases, README/CI/license, translating, committing | publishing rules and workflow, `audit.sh`, `hooks.sh` |
 | [`testing`](skills/testing/SKILL.md) | writing or reviewing tests, fixing bugs, stateful code, parsers | test oracles, properties, stateful tests, fuzzing, mutation; [Go](skills/testing/references/go.md) and [Python](skills/testing/references/python.md) references |
 
 Inside `shipshape`:
@@ -127,6 +155,8 @@ Inside `shipshape`:
 - [`references/i18n.md`](skills/shipshape/references/i18n.md): the translation system.
 - [`scripts/audit.sh`](skills/shipshape/scripts/audit.sh): the pre-publish audit (bash +
   git, no dependencies).
+- [`scripts/hooks.sh`](skills/shipshape/scripts/hooks.sh): the `commit-msg` and
+  `pre-push` hooks.
 
 ## Languages
 
@@ -137,15 +167,17 @@ be read by the agent as much as by people.
 ## Development
 
 ```bash
-bash -n install.sh skills/*/scripts/*.sh
-shellcheck -S warning install.sh skills/*/scripts/*.sh
+bash -n install.sh skills/*/scripts/*.sh tests/*.sh
+shellcheck -S warning install.sh skills/*/scripts/*.sh tests/*.sh
+tests/hooks-and-audit.sh
 skills/shipshape/scripts/audit.sh .        # the repo must pass its own audit
 python3 docs/screenshots.py                # regenerate docs/img/*.png
 ```
 
 CI runs all of that, plus checks that every skill's `name` matches its folder, that the
 `references/` links in each `SKILL.md` resolve, that the audit catches an AI co-author
-trailer and that `install.sh` is idempotent. How new rules get in:
+trailer, an AI-signed tag and a tracked local agent file, that the hooks strip the trailer
+and block private terms and backup branches, and that `install.sh` is idempotent. How new rules get in:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

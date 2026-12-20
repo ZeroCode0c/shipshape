@@ -55,6 +55,26 @@ noreply de GitHub (`<id>+<alias>@users.noreply.github.com`, se obtiene con
 **solo en el repo** (`git config user.name …`, `git config user.email …`), no en global
 salvo que lo pida.
 
+### Prevenir mejor que reescribir
+
+Reescribir un historial ya publicado no lo borra del todo: GitHub sigue sirviendo los
+commits viejos por su SHA y en `refs/pull/*`, y la lista de contribuidores tarda en
+actualizarse. Por eso la firma de Claude y los datos privados se paran **antes** del
+commit y del push:
+
+- **Claude Code sin atribución.** En `~/.claude/settings.json` del usuario:
+  `"attribution": {"commit": "", "pr": ""}` (o `"attribution": false`; el antiguo
+  `"includeCoAuthoredBy": false` también vale). Es configuración del usuario: propónselo,
+  no la cambies sin su sí. `install.sh` avisa si falta.
+- **Hooks de git en cada repo**
+  (`~/.claude/skills/shipshape/scripts/hooks.sh install [repo]`): `commit-msg` quita los
+  trailers `Co-Authored-By: Claude`, `noreply@anthropic.com`, "Generated with Claude
+  Code" y los enlaces de sesión, y rechaza el commit si el mensaje o el autor contienen un
+  término privado o si el autor es Claude; `pre-push` rechaza ramas `backup/…`, `old/…` y
+  `wip/…` y ejecuta `audit.sh --rev` sobre cada ref que se sube (un FAIL bloquea). Nunca
+  pisa un hook ajeno sin `--force`; `--no-verify` los salta una vez (solo si el usuario
+  lo pide).
+
 ### Auditoría antes de cada publicación
 
 ```bash
@@ -62,10 +82,12 @@ salvo que lo pida.
 ```
 
 Comprueba identidad, firmas de Claude, términos privados (archivos, historial y
-metadatos de commits, como palabras completas), secretos, binarios y archivos > 1 MB,
-rutas de `$HOME` e IPs privadas, archivos estándar, selector de idioma de los README y
-ramas `backup/…`. **No publiques con FAIL.** Revisa los WARN y explica al usuario los que
-dejes.
+metadatos de commits, como palabras completas), tags anotados (autor y mensaje), secretos
+(y `gitleaks` si está instalado), binarios y archivos > 1 MB, rutas de `$HOME` e IPs
+privadas, archivos locales de agentes (`.claude/settings.local.json`, `CLAUDE.local.md`:
+FAIL; carpetas `.claude/`, `.cursor/`…: WARN), archivos estándar, selector de idioma de
+los README y ramas `backup/…`. **No publiques con FAIL.** Revisa los WARN y explica al
+usuario los que dejes.
 
 ## 2. Estructura del repo
 
@@ -160,7 +182,8 @@ español**. Resumen (detalle en [references/i18n.md](references/i18n.md)):
 
 1. Lee el repo entero (código, docs, historial: `git log --stat`, autores, tamaños).
 2. Comprueba o crea `~/.config/shipshape/{identity,private-terms}` (pregunta al usuario
-   lo que falte).
+   lo que falte), configura la identidad del repo e instala los hooks
+   (`~/.claude/skills/shipshape/scripts/hooks.sh install`).
 3. Pregunta solo lo que no se pueda deducir: licencia (MIT por defecto), si reescribir el
    historial y el alias si no está configurado.
 4. Ruta del módulo/paquete con el alias (`github.com/<alias>/<repo>`), archivos de la

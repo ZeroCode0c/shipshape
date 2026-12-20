@@ -5,8 +5,9 @@ Issues and pull requests are welcome in English or Spanish.
 ## Development
 
 ```bash
-bash -n install.sh skills/*/scripts/*.sh
-shellcheck -S warning install.sh skills/*/scripts/*.sh
+bash -n install.sh skills/*/scripts/*.sh tests/*.sh
+shellcheck -S warning install.sh skills/*/scripts/*.sh tests/*.sh
+tests/hooks-and-audit.sh
 skills/shipshape/scripts/audit.sh .
 ```
 

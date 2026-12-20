@@ -24,10 +24,15 @@ manera — sin revelar quién eres y sin que la IA firme tu trabajo.**
   plantillas de issues, `.editorconfig`, un `Makefile`.
 - **Multilingüe desde el primer día.** Catálogos de mensajes JSON, pregunta del idioma en
   el primer arranque, un comando `lang` y un test que mantiene completos los catálogos.
+- **Se para antes del commit, no se limpia después del push.** Unos hooks de git quitan
+  las firmas de coautoría de Claude de cada mensaje de commit, rechazan los commits con un
+  término privado y los push que no pasan la auditoría. Reescribir un historial publicado
+  nunca lo borra del todo, así que prevenir sale más barato que curar.
 - **Una auditoría antes de publicar.** `audit.sh` revisa identidad, firmas de la IA,
-  términos privados (archivos, historial y metadatos de commits), secretos, binarios,
-  archivos grandes, rutas de tu home, IPs privadas, archivos estándar y ramas de respaldo.
-  No dice "listo" mientras algo esté mal.
+  términos privados (archivos, historial, metadatos de commits y tags), secretos (y
+  `gitleaks` si está instalado), binarios, archivos grandes, rutas de tu home, IPs
+  privadas, archivos locales de agentes de IA, archivos estándar y ramas de respaldo. No
+  dice "listo" mientras algo esté mal.
 - **Tests que buscan errores.** La skill complementaria `testing` escribe propiedades,
   pruebas de estado con modelo y objetivos de fuzzing en lugar de solo los ejemplos que ya
   se te ocurrieron, guarda cada contraejemplo como test de regresión y mantiene el CI
@@ -81,7 +86,9 @@ Las instrucciones exactas para agentes están en la sección
 `~/WS/concepts/shipshape`, ejecutar `install.sh` (idempotente: enlaza
 en `~/.claude/skills/` todas las skills de `skills/`, o solo las indicadas, p. ej.
 `install.sh testing`, y crea `~/.config/shipshape/` con archivos privados vacíos, modo 600), pedir al usuario su alias, su email público y los términos a proteger, y
-comprobar `audit.sh --help`.
+comprobar `audit.sh --help`. Si `install.sh` muestra el aviso de atribución, propón al
+usuario añadir `"attribution": {"commit": "", "pr": ""}` a `~/.claude/settings.json`, sin
+cambiarlo sin su sí.
 
 ## Uso
 
@@ -99,7 +106,28 @@ La auditoría funciona también sola:
 ```
 
 Código de salida `0` = listo, `1` = problemas bloqueantes, `2` = error de uso.
-`FORCE_COLOR=1` mantiene los colores cuando la salida no es una terminal.
+`FORCE_COLOR=1` mantiene los colores cuando la salida no es una terminal. Los tags
+anotados se revisan siempre y, si [gitleaks](https://github.com/gitleaks/gitleaks) está
+instalado, se ejecuta como segundo detector de secretos.
+
+Y también los hooks, que detectan los problemas antes de que lleguen al historial o a
+GitHub:
+
+```bash
+~/.claude/skills/shipshape/scripts/hooks.sh install [repo]   # commit-msg + pre-push
+~/.claude/skills/shipshape/scripts/hooks.sh status [repo]
+~/.claude/skills/shipshape/scripts/hooks.sh uninstall [repo]
+```
+
+| Hook | Qué hace |
+|---|---|
+| `commit-msg` | Quita del mensaje `Co-Authored-By: Claude`, `noreply@anthropic.com`, "Generated with Claude Code" y los enlaces de sesión. Rechaza el commit si el mensaje o el autor contienen un término privado, o si Claude es el autor. |
+| `pre-push` | Rechaza subir ramas `backup/…`, `old/…` y `wip/…`, y ejecuta `audit.sh --rev` sobre cada ref que se sube: cualquier FAIL bloquea el push. |
+
+Nunca sustituye un hook que no sea suyo (salvo con `--force`); `--no-verify` salta los
+hooks una vez. Para que Claude Code no añada su atribución desde el principio, añade
+`"attribution": {"commit": "", "pr": ""}` a `~/.claude/settings.json` (`install.sh` te
+avisa si falta).
 
 | Variable | Uso |
 |---|---|
@@ -111,7 +139,7 @@ Código de salida `0` = listo, `1` = problemas bloqueantes, `2` = error de uso.
 
 | Skill | Se carga al | Contenido |
 |---|---|---|
-| [`shipshape`](skills/shipshape/SKILL.md) | publicar, preparar releases, README/CI/licencia, traducir, hacer commits | reglas y flujo de publicación, `audit.sh` |
+| [`shipshape`](skills/shipshape/SKILL.md) | publicar, preparar releases, README/CI/licencia, traducir, hacer commits | reglas y flujo de publicación, `audit.sh`, `hooks.sh` |
 | [`testing`](skills/testing/SKILL.md) | escribir o revisar tests, arreglar bugs, código con estado, parsers | oráculos, propiedades, pruebas de estado, fuzzing, mutación; referencias de [Go](skills/testing/references/go.md) y [Python](skills/testing/references/python.md) |
 
 Dentro de `shipshape`:
@@ -123,6 +151,8 @@ Dentro de `shipshape`:
 - [`references/i18n.md`](skills/shipshape/references/i18n.md): el sistema de traducciones.
 - [`scripts/audit.sh`](skills/shipshape/scripts/audit.sh): la auditoría previa a publicar
   (bash + git, sin dependencias).
+- [`scripts/hooks.sh`](skills/shipshape/scripts/hooks.sh): los hooks `commit-msg` y
+  `pre-push`.
 
 ## Idiomas
 
@@ -133,15 +163,18 @@ desarrollo, pensada para que la lea tanto el agente como las personas.
 ## Desarrollo
 
 ```bash
-bash -n install.sh skills/*/scripts/*.sh
-shellcheck -S warning install.sh skills/*/scripts/*.sh
+bash -n install.sh skills/*/scripts/*.sh tests/*.sh
+shellcheck -S warning install.sh skills/*/scripts/*.sh tests/*.sh
+tests/hooks-and-audit.sh
 skills/shipshape/scripts/audit.sh .        # el repo debe pasar su propia auditoría
 python3 docs/screenshots.py                # regenera docs/img/*.png
 ```
 
 El CI ejecuta todo eso, además de comprobar que el `name` de cada skill coincide con su
 carpeta, que los enlaces a `references/` de cada `SKILL.md` existen, que la auditoría
-detecta una firma de coautoría de la IA y que `install.sh` es idempotente. Cómo entran
+detecta una firma de coautoría de la IA, un tag firmado por la IA y un archivo local de
+agente versionado, que los hooks quitan la firma y bloquean términos privados y ramas de
+respaldo, y que `install.sh` es idempotente. Cómo entran
 reglas nuevas: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
