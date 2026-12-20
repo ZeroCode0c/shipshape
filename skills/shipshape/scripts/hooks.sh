@@ -47,12 +47,21 @@ install_hooks() {
 	for h in commit-msg pre-push; do
 		# The hook calls this script by the path it was run from (e.g. the
 		# ~/.claude/skills symlink), so it keeps working when the skill updates.
+		# If that path goes away (a plugin update changes the versioned cache
+		# folder), the hook looks for the skill where install.sh or the plugin
+		# put it.
 		cat >"$d/$h" <<EOF
 #!/bin/sh
 $MARK — installed by hooks.sh; remove with: hooks.sh uninstall
 s="$here/hooks.sh"
+if [ ! -x "\$s" ]; then
+	c="\${CLAUDE_CONFIG_DIR:-\$HOME/.claude}"
+	for f in "\$c/skills/shipshape/scripts/hooks.sh" \$(ls -td "\$c"/plugins/cache/*/shipshape/*/skills/shipshape/scripts/hooks.sh 2>/dev/null); do
+		if [ -x "\$f" ]; then s="\$f"; break; fi
+	done
+fi
 if [ -x "\$s" ]; then exec "\$s" run-$h "\$@"; fi
-echo "shipshape: \$s not found, $h check skipped" >&2
+echo "shipshape: hooks.sh not found, $h check skipped (reinstall: hooks.sh install)" >&2
 EOF
 		chmod +x "$d/$h"
 		echo "✓ $d/$h"
@@ -82,7 +91,8 @@ run_commit_msg() {
 	local f="$1" tmp author
 	tmp=$(mktemp) || exit 1
 	# Drop the attribution lines, then the blank lines they leave at the end.
-	grep -viE -- "$AI_LINE_RE" "$f" | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}' >"$tmp"
+	grep -viE -- "$AI_LINE_RE" "$f" |
+		awk '{ l[NR] = $0 } END { n = NR; while (n > 0 && l[n] ~ /^[[:space:]]*$/) n--; for (i = 1; i <= n; i++) print l[i] }' >"$tmp"
 	if ! cmp -s "$f" "$tmp"; then
 		cat "$tmp" >"$f"
 		echo "shipshape: removed Claude attribution from the commit message" >&2

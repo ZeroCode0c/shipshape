@@ -76,9 +76,21 @@ printf '\377\330\377\341\0\20Exif\0\0MM' >photo.jpg
 expect_warn "audit warns on EXIF in a photo" "photo.jpg"
 touch .DS_Store && mkdir -p .idea && touch .idea/workspace.xml
 expect_warn "audit warns on editor and OS leftovers" ".DS_Store .idea/"
-truncate -s 101M big.bin
+dd if=/dev/zero of=big.bin bs=1048576 count=0 seek=101 2>/dev/null # sparse; truncate is GNU-only
 expect_no "audit fails on a file over GitHub's 100 MB limit" "$S/audit.sh" .
 rm big.bin photo.jpg .DS_Store && rm -r .idea
+printf '\317\372\355\376rest' >tool
+expect_no "audit fails on a tracked Mach-O binary" "$S/audit.sh" .
+rm tool
+printf 'host = "192.168.77.5"\n' >net.py
+expect_warn "audit warns on a private IP" "net.py:192.168.77.5"
+printf '# reviewed\nn*.py:192.168.*  # demo network in a test\n' >.shipshape-allow
+if audit_out | grep -F '1 reviewed item(s) skipped' >/dev/null && ! audit_out | grep -F 'net.py:' >/dev/null; then
+	pass ".shipshape-allow drops a reviewed item (glob)"
+else bad ".shipshape-allow drops a reviewed item (glob)"; fi
+printf 'Jane Realname\n' >credits.txt && echo 'credits.txt' >>.shipshape-allow
+expect_no ".shipshape-allow can't silence a FAIL" "$S/audit.sh" .
+rm credits.txt net.py .shipshape-allow
 printf '\n## Licencia\n' >>README.es.md
 expect_ok "audit passes once fixed" "$S/audit.sh" .
 left=$(audit_out | grep '^WARN')

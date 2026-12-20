@@ -11,7 +11,10 @@
 # If gitleaks is installed it also runs, as a second secret scanner.
 #
 # Exit code: 0 = ready, 1 = blocking problems (FAIL), 2 = usage error.
-# WARN lines are things to review, not blockers.
+# WARN lines are things to review, not blockers. Items already reviewed go in
+# .shipshape-allow at the repo root, one per line (a path, file:ip, or a shell
+# glob such as tests/*:192.168.*), with a # comment saying why. FAILs can't be
+# allowed.
 #
 # Privacy by default: nothing about the author is hardcoded here. Both inputs
 # live in private files outside every repo (never commit them):
@@ -34,7 +37,7 @@ while [ $# -gt 0 ]; do
 		[ $# -ge 2 ] || { echo "--rev needs a revision" >&2; exit 2; }
 		rev="$2"; shift ;;
 	-h | --help)
-		sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
 	-*) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
@@ -63,6 +66,28 @@ git rev-parse --verify -q "${rev:-HEAD}" >/dev/null || has_commits=0
 tags=$(git for-each-ref refs/tags --format='%(if)%(taggername)%(then)%(refname:short) | %(taggername) %(taggeremail) | %(contents)%(end)' | sed '/^$/d')
 
 printf '%sshipshape audit%s — %s (%s)\n\n' "$B" "$N" "$(basename "$(git rev-parse --show-toplevel)")" "$scope"
+
+# Reviewed items (.shipshape-allow): dropped from WARN lists, and counted.
+allow_list=""
+[ -f .shipshape-allow ] && allow_list=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' .shipshape-allow | sed '/^$/d')
+allowed_n=0
+# drop_allowed "ITEMS": sets KEPT to the whitespace-separated items that no
+# .shipshape-allow entry matches.
+drop_allowed() {
+	local i a hit
+	KEPT=""
+	set -f # entries are globs to match, not to expand
+	for i in $1; do
+		hit=0
+		while IFS= read -r a; do
+			[ -n "$a" ] || continue
+			# shellcheck disable=SC2254 # the entry is a glob on purpose
+			case "$i" in $a) hit=1; break ;; esac
+		done <<<"$allow_list"
+		if [ "$hit" = 1 ]; then allowed_n=$((allowed_n + 1)); else KEPT+="${KEPT:+ }$i"; fi
+	done
+	set +f
+}
 
 # ── 1. Identity: alias only ──────────────────────────────────────────────────
 name=$(git config user.name || true)
@@ -143,6 +168,7 @@ if [ -n "$sec_files$sec_hist" ]; then
 else
 	ok "no private keys or API tokens found"
 fi
+drop_allowed "$env_files"; env_files="$KEPT"
 [ -n "$env_files" ] && warn "files that usually hold secrets are tracked: $(echo $env_files)"
 if command -v gitleaks >/dev/null 2>&1; then
 	# Exit code 3 = leaks found, so a gitleaks error isn't mistaken for a leak.
@@ -164,7 +190,7 @@ fi
 big="" huge=""
 while IFS= read -r f; do
 	[ -f "$f" ] || continue
-	s=$(stat -c %s "$f" 2>/dev/null || wc -c <"$f")
+	s=$(($(wc -c <"$f"))) # wc, not stat: stat's flags differ between GNU and BSD
 	[ "$s" -gt 1048576 ] && big+="$f ($((s / 1024)) KB) "
 	[ "$s" -gt 104857600 ] && huge+="$f "
 done < <(git ls-files -co --exclude-standard)
@@ -176,8 +202,18 @@ if [ "$has_commits" = 1 ]; then
 	huge+=$(printf '%s\n' "$hist_blobs" | awk '$1=="blob" && $2>104857600 {printf "%s (history) ", $3}')
 fi
 [ -n "$huge" ] && fail "files over 100 MB, which GitHub rejects (use a release asset or Git LFS): $huge"
+# ELF (Linux), Mach-O (macOS, thin or universal) and PE (Windows .exe/.dll).
 exe=$(git ls-files -co --exclude-standard | while IFS= read -r f; do
-	[ -f "$f" ] && head -c 4 "$f" 2>/dev/null | grep -q $'^\x7fELF' && printf '%s ' "$f"
+	[ -f "$f" ] || continue
+	magic=$(head -c 4 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+	case "$magic" in
+	7f454c46 | cffaedfe | feedfacf | cefaedfe | feedface | cafebabe) ;;
+	4d5a*) case "$f" in *.exe | *.dll | *.EXE | *.DLL) ;; *) continue ;; esac ;;
+	*) continue ;;
+	esac
+	# cafebabe is also a Java .class; only a universal binary when not .class.
+	[ "$magic" = cafebabe ] && case "$f" in *.class) continue ;; esac
+	printf '%s ' "$f"
 done)
 [ -n "$exe" ] && fail "compiled binaries are tracked (build them in CI/releases instead): $exe"
 
@@ -185,16 +221,20 @@ done)
 exif=$(git ls-files -co --exclude-standard | grep -iE '\.(jpe?g|tiff?|heic|webp)$' | while IFS= read -r f; do
 	[ -f "$f" ] && head -c 65536 "$f" | grep -aq 'Exif' && printf '%s ' "$f"
 done)
+drop_allowed "$exif"; exif="$KEPT"
 [ -n "$exif" ] && warn "images with EXIF metadata (camera, date, maybe GPS; strip it with exiftool -all= or re-export): $exif"
 archives=$(git ls-files -co --exclude-standard | grep -iE '\.(zip|tar|tgz|tar\.(gz|xz|bz2|zst)|7z|rar|jar|whl)$' || true)
+drop_allowed "$archives"; archives="$KEPT"
 [ -n "$archives" ] && warn "archives are tracked (check what is inside, the audit can't): $(echo $archives)"
 
 # ── 6. Personal machine leftovers ────────────────────────────────────────────
 user_home="$HOME"
 leak=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -alF -- "$user_home/" 2>/dev/null || true)
+drop_allowed "$leak"; leak="$KEPT"
 [ -n "$leak" ] && warn "absolute paths to your home ($user_home) in: $(echo $leak)"
 ips=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IoE -- '\b(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]{1,3})?\b' 2>/dev/null |
-	grep -vE ':(192\.168\.1\.(1|10|100)|10\.0\.0\.(1|5))$' | sort -u | head -5 || true)
+	grep -vE ':(192\.168\.1\.(1|10|100)|10\.0\.0\.(1|5))$|^\.shipshape-allow:' | sort -u || true)
+drop_allowed "$ips"; ips=$(printf '%s' "$KEPT" | tr ' ' '\n' | head -5)
 [ -n "$ips" ] && warn "private IP addresses (check they are examples, not your network): $(echo $ips)"
 
 # ── 7. Agent leftovers ───────────────────────────────────────────────────────
@@ -202,10 +242,12 @@ ips=$(git ls-files -z -co --exclude-standard | xargs -0 -r grep -IoE -- '\b(10|1
 agent_local=$(git ls-files -co --exclude-standard | grep -E '(^|/)(\.claude/settings\.local\.json|CLAUDE\.local\.md|\.claude/\.credentials\.json)$' || true)
 [ -n "$agent_local" ] && fail "local AI agent files are tracked (personal by design; untrack them and add them to .gitignore): $(echo $agent_local)"
 agent_dirs=$(git ls-files -co --exclude-standard | grep -oE '^(\.claude|\.cursor|\.codex|\.windsurf|\.aider[^/]*|\.continue|\.gemini)(/|$)' | sed 's,/$,,' | sort -u || true)
+drop_allowed "$agent_dirs"; agent_dirs="$KEPT"
 [ -n "$agent_dirs" ] && warn "AI agent folders are tracked (fine if they are meant for contributors; check they hold nothing personal): $(echo $agent_dirs)"
 # Editor, OS and build leftovers: personal or generated, never source.
 junk=$(git ls-files -co --exclude-standard | grep -E '(^|/)(\.DS_Store|Thumbs\.db|desktop\.ini|\.idea/.*|\.vscode/(settings|launch)\.json|[^/]*\.(swp|swo|log)|__pycache__/.*|\.pytest_cache/.*|node_modules/.*|coverage/.*|\.coverage)$' |
 	sed -E 's,^((.*/)?(\.idea|__pycache__|\.pytest_cache|node_modules|coverage))/.*,\1/,' | sort -u | head -8 || true)
+drop_allowed "$junk"; junk="$KEPT"
 [ -n "$junk" ] && warn "editor, OS or build leftovers are tracked (untrack them and add them to .gitignore): $(echo $junk)"
 
 # ── 8. Standard files ────────────────────────────────────────────────────────
@@ -232,6 +274,7 @@ for f in README*.md CONTRIBUTING*.md; do
 		[ -e "$l" ] || broken+="$f→$l "
 	done < <(grep -oE '\]\([^)]+\)|(src|href)="[^"]+"' "$f" | sed -E 's/^\]\(//; s/\)$//; s/^(src|href)="//; s/"$//')
 done
+drop_allowed "$broken"; broken="$KEPT"
 if [ -n "$broken" ]; then warn "broken relative links in docs: $broken"; elif [ -e README.md ]; then ok "README links resolve"; fi
 # Translations mirror the original: same number of sections and tables.
 if [ -e README.md ] && [ -e README.es.md ]; then
@@ -242,6 +285,8 @@ fi
 # ── 9. Branches that should stay local ───────────────────────────────────────
 backups=$(git branch --format='%(refname:short)' | grep -iE -- "$LOCAL_BRANCH_RE" || true)
 [ -n "$backups" ] && warn "local branches that must not be pushed: $(echo $backups) — push only main (never --all/--mirror)"
+
+[ "$allowed_n" -gt 0 ] && ok "$allowed_n reviewed item(s) skipped (.shipshape-allow)"
 
 echo
 if [ "$fails" -gt 0 ]; then
