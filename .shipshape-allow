@@ -1,0 +1,2 @@
+# Reviewed audit warnings (see audit.sh --help).
+docs/screenshots.py:192.168.7.20  # made-up IP in the demo screenshot
